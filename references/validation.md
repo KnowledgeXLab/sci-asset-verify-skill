@@ -3,7 +3,7 @@
 同一份包、同一版 skill、同一交付用途（`--intent`），结论必须一致。做法是**固定过程与判据**：
 
 ```
-python scripts/probe_package.py --package <包根> --evaluate --json-out <run>/probe-report.json
+python scripts/package/probe.py --package <包根> --evaluate --json-out <run>/probe-report.json
 ```
 
 它先抽取**确定性事实**（同包多次运行指纹相同），再按 `assets/audit-checks.json` 的固定清单给出**写死级别**的结论。
@@ -87,7 +87,7 @@ skill 是给 agent 用的，验收必须在 agent 上做：让 agent 使用该 s
 - **通过门槛**给指标或验证脚本，验证脚本判的是 agent 的产物，不是重跑一遍脚本。
 - **建议的 harness 找不到时**可用系统里已有的 agent harness 替代，报告须注明「建议 X、实际 Y、原因」。
 - Sage A1.5 附加测试**沿用同一 harness**（只换后端模型）；这是流程规则，不需要在文档里单列一节。
-- 文件名固定 `validate/readme.md`；`test-spec.md` / `test-spec.json` 已废弃。机检：`scripts/check_skill_spec.py --package <包根> --check`。
+- 文件名固定 `validate/readme.md`；`test-spec.md` / `test-spec.json` 已废弃。机检：`asset_types/skill/check_spec.py --package <包根> --check`。
 
 ## 收集用例（`cases.json` 为可选格式）
 
@@ -130,7 +130,7 @@ cases.json 每例包含 case_id、asset_id/version、entrypoint、input、expect
 覆盖度按**维度**核对，不按用例数：
 
 ```
-python scripts/check_coverage.py --asset-findings <run>/asset-findings.json
+python scripts/gate/check_coverage.py --asset-findings <run>/asset-findings.json
 ```
 
 它读 `assets/validation-dimensions.json`，逐个资产核对**该类型的 P1 维度是否都给全了结论**
@@ -199,8 +199,8 @@ generated_at: 2026-11-14T11:00:23+08:00
      这是交付出去的 md 给人看的东西，错位直接影响可信度。只在**写报告/说明时**遵守，不需要额外的机检脚本。
 
    某一级为空显式写「无」；三级全空时，本节写 **未发现问题**（一句话即可，不要留空、不要省略本节）。
-   收尾跑 `python scripts/check_report.py --report <run>/validation-report.md` 自查，缺分级直接报错。
-4.5 用例覆盖度：由 `scripts/check_coverage.py` 注入的按类型覆盖表；有类型未达下限时必须在结论里点明「覆盖不足」。
+   收尾跑 `python scripts/gate/check_report.py --report <run>/validation-report.md` 自查，缺分级直接报错。
+4.5 用例覆盖度：由 `scripts/gate/check_coverage.py` 注入的按类型覆盖表；有类型未达下限时必须在结论里点明「覆盖不足」。
 4.6 证据保留口径：由 `scripts/prune_evidence.py` 注入；说明清理了哪些中间产出、保留多少报告类证据，并点明逐 case 的检查数值仍在 `cases.json`/`comparison.json`/执行报告里。
 5. 最终判定：维度 | 判定 小表 + 一句综合结论。
 
@@ -277,5 +277,5 @@ harbor 任务包（含 `task.toml` / `dataset.toml`）不套用通用用例协�
   3. 唯一合法形态：相对路径软链，或按 `external_assets.json` 声明的 `target_path`
      （核验期由 `mount_external.py` 挂载、带 `.mounted-external.json` 标记）。
 
-副本阶段还会用 `scripts/check_copy.py` 复核一遍：软链必须解析到**副本内部**，否则"在副本里跑"
+副本阶段还会用 `scripts/gate/check_copy.py` 复核一遍：软链必须解析到**副本内部**，否则"在副本里跑"
 实际会读写原包（隔离失效，`COPY-SYMLINK-ESCAPE`）。

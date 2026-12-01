@@ -13,9 +13,9 @@
 
 用法
 ----
-  python scripts/work_copy.py init  <资产根目录> --run-id <run_id> [--work-root DIR] [--manifest]
-  python scripts/work_copy.py status <资产根目录> --run-id <run_id>
-  python scripts/work_copy.py clean <资产根目录> --run-id <run_id> [--verify]
+  python scripts/package/work_copy.py init  <资产根目录> --run-id <run_id> [--work-root DIR] [--manifest]
+  python scripts/package/work_copy.py status <资产根目录> --run-id <run_id>
+  python scripts/package/work_copy.py clean <资产根目录> --run-id <run_id> [--verify]
 
 `init` 打印副本绝对路径（供后续命令 cd 进去使用）；退出码 0 成功、1 校验失败、2 参数/IO 错误。
 """

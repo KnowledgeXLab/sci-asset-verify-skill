@@ -7,7 +7,7 @@
 ③ 通过门槛（指标阈值 或 对 agent 产物的验证脚本）。
 
 用法：
-  python scripts/check_skill_spec.py --package <包根> [--json-out FILE] [--check]
+  python asset_types/skill/check_spec.py --package <包根> [--json-out FILE] [--check]
 
 退出码：0 通过（或包内无 skill 资产）；1 有 skill 资产缺文档/要素不全（仅 --check 时）；2 参数问题。
 """

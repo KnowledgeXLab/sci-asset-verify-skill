@@ -68,7 +68,7 @@ cd "<path/to/sci-asset-verify-skill>"
 cat VERSION                                  # 打印当前版本
 python3 tests/selftest.py                    # 自测：应显示「自测结果：N/N 通过」
 python3 scripts/update_skill.py --check      # 与远端最新 tag 比对
-python3 scripts/validate_envelope.py --help  # 任一脚本能跑即说明依赖就绪
+python3 scripts/package/validate_envelope.py --help  # 任一脚本能跑即说明依赖就绪
 ```
 
 ## 使用方法
@@ -184,10 +184,10 @@ flowchart LR
 | # | 步骤 | 脚本 | 关键点 |
 |---|---|---|---|
 | 1 | 版本检查与更新 | `scripts/update_skill.py` | 有新版且**不能**自动更新（非 git / 无写权限 / 工作区脏 / 开发分支）→ **停下**，提示手动更新后继续 |
-| 2 | 建批次目录 + 状态机 | `scripts/verify_entry.py` | `asset-runs/run-YYYYMMDD-hhmmss/`；`state.json` 记 13 个阶段的状态（pending/running/completed/failed/blocked/not_applicable），支持中断续跑 |
-| 3 | 静态预审 | `scripts/preflight.py` | ① 环境（harness / docker / harbor / **Sage 需求判定**）；② 通用检查；③ 按**资产**并行跑各类型 `asset_types/<type>/static.py` 拿判据；④ 统一判级。**主智能体复核筛除程序性误报**；仍有 P0 → 阻断并反馈用户修订后重跑 |
+| 2 | 建批次目录 + 状态机 | `scripts/entry.py` | `asset-runs/run-YYYYMMDD-hhmmss/`；`state.json` 记 13 个阶段的状态（pending/running/completed/failed/blocked/not_applicable），支持中断续跑 |
+| 3 | 静态预审 | `scripts/gate/preflight.py` | ① 环境（harness / docker / harbor / **Sage 需求判定**）；② 通用检查；③ 按**资产**并行跑各类型 `asset_types/<type>/static.py` 拿判据；④ 统一判级。**主智能体复核筛除程序性误报**；仍有 P0 → 阻断并反馈用户修订后重跑 |
 | 4 | 建资产副本 | `work_copy.py` → `external_refs.py` / `mount_external.py` → `check_copy.py` | 复制（自带文件数/字节自检）→ 校验并挂载外部资产 → 副本可信性（文件集忠实 / 软链不越出副本 / required 已挂载） |
-| 5 | 盘点台账 | `scripts/build_inventory.py` | 基于副本静态事实产出 `inventory.json`（资产清单 + 关键文件摘要 + 待补项） |
+| 5 | 盘点台账 | `scripts/package/inventory.py` | 基于副本静态事实产出 `inventory.json`（资产清单 + 关键文件摘要 + 待补项） |
 
 **两处人工介入点（都不会被静默跳过）**
 
@@ -296,11 +296,18 @@ python tests/selftest.py
 ```
 SKILL.md                    作业手册，agent 按此执行
 references/                 登记字段口径与示例、比较规则与报告格式、资产发现方法
-scripts/                    核验脚本（入口 verify_entry.py、机检 probe_package.py、门禁 check_*.py 等）
-asset_types/                按资产类型拆分的专项检查（一个类型一个目录：静态脚本 + 动态合约 + 工具）
-scripts/harnesses/          harness 适配器（dsh / codex / claude / opencode / cursor / kimi / qwen / zcode）
+scripts/
+├── entry.py                统一入口：版本检查 → 预审 → 建批次/副本 → 拉起 agent
+├── gate/                   门禁：preflight / check_copy / check_coverage / check_report / check_selfcontained
+├── package/                资产包操作：probe（机检）/ validate_envelope / inventory / work_copy /
+│                           mount_external / external_refs / new_run
+├── harnesses/              harness 适配器（一个 harness 一个文件）
+└── *.py                    其余：dispatch_asset / collect_asset_reports / harbor_run / sage_probe /
+                            run_skill_agent / build_list / check_list / asset_ids / stamp_report /
+                            prune_evidence / update_skill
+asset_types/                按资产类型：<type>/{static.py, contract.md, tools/}；skill 类型另含 check_spec.py
 prompts/                    固定执行合同模板
-assets/                     内置标准：23 列清单 schema、包络 JSON Schema、用例数量下限、P0/P1 固定清单
+assets/                     内置标准：23 列清单 schema、包络 JSON Schema、P0/P1 清单、校验维度表
 tests/                      selftest.py（行为断言）+ probe_hits.py（每项检查的违规样本）+ harness_contract.py
 vendor/                     随包分发的依赖库
 ```
@@ -338,7 +345,7 @@ asset_types/<type>/
 > 静态检查按**资产**并行、逐资产派子智能体 + 误报自查、执行合同七步闭环（两道门禁 + 清理复核原包）、
 > 三份自检（203 项行为断言 / 20 项违规样本命中 / 50 项适配器契约）。
 
-> **跨 harness 统一入口**——`scripts/verify_entry.py` 把核验流程固化成
+> **跨 harness 统一入口**——`scripts/entry.py` 把核验流程固化成
 > 由 skill 生成的「执行合同」（`prompts/verify-task.md.tmpl` → `<run>/verify-task.md`），任何 agent 框架都照同一份合同跑；
 > 结论仍由脚本门禁校验，不依赖模型自觉，也不要求对方支持子智能体。
 
@@ -431,7 +438,7 @@ asset_types/<type>/
 
 - P0×6 / P1×5 写死：P0 = 包结构、包络合规、资产完整性（含引用包外/绝对路径）、可执行验证入口与结论、不得含凭据/密钥（`P0-SECRET`）、Sage 附加测试未跑通（`P0-SAGE`）；
   P1 = 文档引用不存在、版本口径不一致、声明与实体/实现不符、文档事实或算术错误、验证说明与用例不一致
-- `scripts/probe_package.py` 出**确定性事实**（同包多次运行指纹相同）+ `--evaluate` 按清单判级；
+- `scripts/package/probe.py` 出**确定性事实**（同包多次运行指纹相同）+ `--evaluate` 按清单判级；
   报告须附 `pass/fail/na` 覆盖表，`na` 必须写理由
 - 问题清单**每行必须写明归属**（资产目录名或「包级」），P0/P1 只能引用检查项 id，P2 为自由建议
 
@@ -460,14 +467,14 @@ asset_types/<type>/
 校验口径收紧、报告可追溯、依赖自包含。核心变化是**把"资产能不能独立入库"变成可校验项**。
 
 **新增校验能力**
-- **资产自包含校验**：新增 `scripts/check_selfcontained.py`——任何资产只能引用**自己目录内**的文件；唯一允许的外部引用方式是本资产目录下的 `external_assets.json` 按资产编号声明。越界区分「指向包内另一个资产」「指向包内共享位置」「指向包外本机路径」并给整改方向；文档里的路径只算提示。包络校验同步收紧：`spec.artifacts[].uri` 与 `spec.asset_protocol` 的本地路径越出资产目录即 error
+- **资产自包含校验**：新增 `scripts/gate/check_selfcontained.py`——任何资产只能引用**自己目录内**的文件；唯一允许的外部引用方式是本资产目录下的 `external_assets.json` 按资产编号声明。越界区分「指向包内另一个资产」「指向包内共享位置」「指向包外本机路径」并给整改方向；文档里的路径只算提示。包络校验同步收紧：`spec.artifacts[].uri` 与 `spec.asset_protocol` 的本地路径越出资产目录即 error
 - **实体核对**：`validate_envelope.py` 逐条核对 `spec.artifacts` 的实体是否存在、`size_bytes`（兼容 `bytes`/`size` 别名）与 `sha256`（≤64MB 实测，大文件只提示）是否一致
 - 修复 `task_classes` 漏检：字段整体缺失时不再被跳过（skill/task/trajectory/benchmark 至少一个任务概念）
 - schema 交叉校验不再可能静默跳过：环境无 `jsonschema` 时回退内置轻量实现，并如实标注所用引擎
 - `sage_probe.py detect` 改为递归读取子目录 `asset.json`，资产类型只作提示、是否需 Sage 测试只由大模型 API 证据决定；新增 `--assume-llm` 人工强制
 
 **报告**
-- 问题清单固定三级：**P0 阻断 / P1 重要 / P2 建议**，每条带编号与证据；某级为空写「无」，三级全空写「未发现问题」；新增 `scripts/check_report.py` 自查
+- 问题清单固定三级：**P0 阻断 / P1 重要 / P2 建议**，每条带编号与证据；某级为空写「无」，三级全空写「未发现问题」；新增 `scripts/gate/check_report.py` 自查
 - **校验 skill 版本可追溯**：`VERSION` 文件为版本唯一来源，所有证据 JSON 带 `skill: {name, version, commit}`，报告末尾由 `scripts/stamp_report.py` 写入「校验工具版本」小节
 - `asset_id` 类问题的整改要求必须照抄完整格式规范（`sciasset://{project-id}/{namespace}/{asset-type}/{slug}`，及 project-id/namespace/asset-type/slug 各自的含义）
 - 写 md 时表格单元格内的竖线须转义成 `\|`（反引号内同样）
@@ -488,7 +495,7 @@ asset_types/<type>/
 
 - 对外清单由 25 列精简为 **23 列**，移除「联系人」「项目负责人」两列，对接人与责任归属改由项目台账维护；「资产关联」仍为末列
 - 新增可选文件 `external_assets.json`（当时定义在**包根目录**；`1.2-beta.3` 起改为**每个资产目录**各一份），用于声明包内未随附、需平台按资产编号解析的外部资产
-- 新增 `scripts/external_refs.py`：校验该文件的 schema_version、asset_id 四段格式、asset_version、target_path（相对 POSIX 路径、不得越出包根）、重复引用；通过后自动把引用明细写入清单「资产关联」列；文件不存在时合规跳过
+- 新增 `scripts/package/external_refs.py`：校验该文件的 schema_version、asset_id 四段格式、asset_version、target_path（相对 POSIX 路径、不得越出包根）、重复引用；通过后自动把引用明细写入清单「资产关联」列；文件不存在时合规跳过
 - 新增内置标准 `assets/external-assets.schema.json`（schema_version + assets[]，不含 task_id）
 - `check_list` 增加「资产关联」列内资产编号的格式校验
 - 自测套件扩到 **40 项断言**（新增外部引用正例与四类负例）

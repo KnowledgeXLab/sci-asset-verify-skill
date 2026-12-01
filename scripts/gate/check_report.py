@@ -9,7 +9,7 @@
 同时核对报告收尾必备的两个机打小节是否在位（缺失只告警，不判失败，因为 prune / stamp 可能单独执行过）。
 
 用法：
-  python scripts/check_report.py --report <run>/validation-report.md [--json-out FILE] [--strict]
+  python scripts/gate/check_report.py --report <run>/validation-report.md [--json-out FILE] [--strict]
 
 退出码：0 通过；1 问题清单不合规（--strict 下告警也算失败）；2 IO 错误。
 """
@@ -226,7 +226,7 @@ def check_checklist_citation(report: Path, text: str) -> list[str]:
     warns = []
     ids = set()
     try:
-        checklist = Path(__file__).resolve().parents[1] / 'assets' / 'audit-checks.json'
+        checklist = Path(__file__).resolve().parents[2] / 'assets' / 'audit-checks.json'
         spec = json.loads(checklist.read_text(encoding='utf-8'))
         ids = {c['id'] for c in spec.get('checks') or [] if c.get('id')}
     except Exception:  # noqa: BLE001

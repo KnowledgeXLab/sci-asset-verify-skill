@@ -15,7 +15,7 @@
 
 用法
 ----
-  python scripts/mount_external.py --package <资产根目录> --into <挂载目录> \
+  python scripts/package/mount_external.py --package <资产根目录> --into <挂载目录> \
       [--search-root <用户指定目录> ...] [--copy-mode copy|hardlink] [--json-out FILE]
 
 `--into` 一般是工作副本里的目录（例如 `<副本>/external`），不要指到原始资产包里。

@@ -300,7 +300,7 @@
     "表格是人读索引；机器可读以资产描述文件（asset.json 包络）为准，两者冲突时以描述文件为准并回填表格。",
     "用例明细单独一个 sheet，按「资产名称 + 版本」关联资产明细。",
     "填「资产ID」列时先跑 `python scripts/asset_ids.py --package <资产根目录> --rows <rows.json> --inject`，从包络写回（去掉 sciasset:// 前缀，不拼版本）；不要手工拼。",
-    "「资产关联」列只填 external_assets.json 里声明的 asset_id（去 sciasset:// 前缀、英文逗号分隔），没有就留空；先跑 `python scripts/external_refs.py --package <包根> --rows <rows.json> --inject` 自动写入，不手写。"
+    "「资产关联」列只填 external_assets.json 里声明的 asset_id（去 sciasset:// 前缀、英文逗号分隔），没有就留空；先跑 `python scripts/package/external_refs.py --package <包根> --rows <rows.json> --inject` 自动写入，不手写。"
   ],
   "id_rules": {
     "list_column": "资产ID",
@@ -319,7 +319,7 @@
     "target_column": "资产关联",
     "schema": "assets/external-assets.schema.json",
     "spec_source": "《课题5 地学科学问题收集包核验报告》附：外部资产引用格式",
-    "fill_rule": "每个资产目录下的 external_assets.json 只声明**该资产**引用的外部资产；跑 scripts/external_refs.py --package <包根> --rows <rows.json> --inject 按资产写入对应行的「资产关联」列；没有该文件的资产留空。",
+    "fill_rule": "每个资产目录下的 external_assets.json 只声明**该资产**引用的外部资产；跑 scripts/package/external_refs.py --package <包根> --rows <rows.json> --inject 按资产写入对应行的「资产关联」列；没有该文件的资产留空。",
     "source": "各资产目录下 external_assets.json 的 assets[].asset_id"
   },
   "relation_rules": {
@@ -333,6 +333,6 @@
       "不适用",
       "带 sciasset:// 前缀的完整编号"
     ],
-    "fill_via": "scripts/external_refs.py --package <包根> --rows <rows.json> --inject"
+    "fill_via": "scripts/package/external_refs.py --package <包根> --rows <rows.json> --inject"
   }
 }

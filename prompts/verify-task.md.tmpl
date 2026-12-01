@@ -104,7 +104,7 @@ python3 scripts/collect_asset_reports.py --run {run}
 ### 3.1 重跑判定（必须，纳入运行期事实）
 
 ```bash
-python3 scripts/probe_package.py --package {exec_root} --run-dir {run} --evaluate --intent {intent} \
+python3 scripts/package/probe.py --package {exec_root} --run-dir {run} --evaluate --intent {intent} \
     --json-out {run}/probe-report.json
 ```
 
@@ -128,7 +128,7 @@ python3 scripts/probe_package.py --package {exec_root} --run-dir {run} --evaluat
 
 ```bash
 python3 scripts/asset_ids.py --package {exec_root} --rows {run}/registration/rows.json --inject
-python3 scripts/external_refs.py --package {exec_root} --rows {run}/registration/rows.json --inject
+python3 scripts/package/external_refs.py --package {exec_root} --rows {run}/registration/rows.json --inject
 python3 scripts/build_list.py --rows {run}/registration/rows.json \
     --out {run}/registration/科学数字资产清单.xlsx --package {exec_root}
 python3 scripts/check_list.py {run}/registration/科学数字资产清单.xlsx
@@ -137,8 +137,8 @@ python3 scripts/check_list.py {run}/registration/科学数字资产清单.xlsx
 ### 3.4 两道门禁（都 error 0 才算过）
 
 ```bash
-python3 scripts/check_coverage.py --asset-findings {run}/asset-findings.json   # P1 维度是否查全
-python3 scripts/check_report.py --report {run}/validation-report.md           # 分级/归属/竖线/措辞
+python3 scripts/gate/check_coverage.py --asset-findings {run}/asset-findings.json   # P1 维度是否查全
+python3 scripts/gate/check_report.py --report {run}/validation-report.md           # 分级/归属/竖线/措辞
 ```
 
 ### 3.5 收尾
@@ -146,7 +146,7 @@ python3 scripts/check_report.py --report {run}/validation-report.md           # 
 ```bash
 python3 scripts/prune_evidence.py --run {run}     # 裁剪可重建的大体积中间产物
 python3 scripts/stamp_report.py --run {run}       # 报告 front matter + 证据 JSON 版本戳
-python3 scripts/work_copy.py clean {package} --run-id {run_name} --verify   # 删副本 + 复核原包未被改动
+python3 scripts/package/work_copy.py clean {package} --run-id {run_name} --verify   # 删副本 + 复核原包未被改动
 ```
 
 `clean --verify` 会用 `manifest-before.json` 对比原包：报出差异必须在报告里说明原因。

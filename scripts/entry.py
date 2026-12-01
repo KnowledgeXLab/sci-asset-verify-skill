@@ -3,7 +3,7 @@
 
 任何 harness（DSH / Claude Code / Codex / Cursor / 其它）都只需要：
 
-  python3 scripts/verify_entry.py --package <包根> --init
+  python3 scripts/entry.py --package <包根> --init
 
 它会创建规范批次目录 `asset-runs/run-YYYYMMDD-hhmmss/`，渲染固定执行合同
 `<run>/verify-task.md`（模板 `prompts/verify-task.md.tmpl`），并写 `state.json` 骨架。
@@ -11,10 +11,10 @@
 
 只想看要执行什么（不落盘）：
 
-  python3 scripts/verify_entry.py --package <包根> --emit-prompt
+  python3 scripts/entry.py --package <包根> --emit-prompt
 
-  python3 scripts/verify_entry.py --package <包根> --isolated          # 在独立进程/新上下文里执行
-  python3 scripts/verify_entry.py --package <包根> --isolated --dry-run  # 只看会启动什么命令
+  python3 scripts/entry.py --package <包根> --isolated          # 在独立进程/新上下文里执行
+  python3 scripts/entry.py --package <包根> --isolated --dry-run  # 只看会启动什么命令
 
 `--isolated` 用适配器包（scripts/harnesses/）在**全新进程**里跑合同，
 主进程只收摘要——历史会话物理上进不去。凭据只经环境变量注入，不落盘；跑完会清理残留凭据。
@@ -109,7 +109,7 @@ def stage1_prepare(package: Path, run: Path, do_copy: bool = True) -> dict:
     info: dict = {"copy": "", "errors": [], "notes": []}
 
     if do_copy:
-        rc, out = _run_script("work_copy.py", ["init", str(package), "--run-id", run.name, "--manifest"])
+        rc, out = _run_script("package/work_copy.py", ["init", str(package), "--run-id", run.name, "--manifest"])
         state_f = run / "work-copy.json"
         if rc != 0 or not state_f.is_file():
             info["errors"].append(f"建副本失败（rc={rc}）：{out.strip()[-300:]}")
@@ -126,13 +126,13 @@ def stage1_prepare(package: Path, run: Path, do_copy: bool = True) -> dict:
     exec_root = Path(info["copy"]) if info["copy"] else package
 
     # 外部资产：先校验引用，再按声明挂载（挂到副本里，不动原包）
-    rc, out = _run_script("external_refs.py", ["--package", str(exec_root), "--check",
+    rc, out = _run_script("package/external_refs.py", ["--package", str(exec_root), "--check",
                                                "--json-out", str(run / "external-refs.json")])
     info["external_refs_rc"] = rc
     if rc == 1:
         info["errors"].append(f"external_assets.json 校验未通过：{out.strip()[-300:]}")
     if info["copy"]:
-        rc, out = _run_script("mount_external.py", ["--copy-root", str(exec_root),
+        rc, out = _run_script("package/mount_external.py", ["--copy-root", str(exec_root),
                                                     "--origin-package", str(package),
                                                     "--json-out", str(run / "external-mounts.json")])
         info["mount_rc"] = rc
@@ -144,7 +144,7 @@ def stage1_prepare(package: Path, run: Path, do_copy: bool = True) -> dict:
     # 副本可信性检查（替代"重跑一遍预审"）：只查复制/挂载才会暴露的三类问题
     #   ① 文件集是否忠实于原包 ② 软链是否越出副本（隔离失效）③ required 外部资产是否挂上
     if info["copy"]:
-        rc, out = _run_script("check_copy.py", ["--source", str(package), "--copy", str(exec_root),
+        rc, out = _run_script("gate/check_copy.py", ["--source", str(package), "--copy", str(exec_root),
                                                 "--mounts", str(run / "external-mounts.json"),
                                                 "--json-out", str(run / "copy-check.json")])
         info["copy_check_rc"] = rc
@@ -154,7 +154,7 @@ def stage1_prepare(package: Path, run: Path, do_copy: bool = True) -> dict:
             info["notes"].append("副本可信性：文件集忠实、软链未越界、外部资产已挂载")
 
     # 副本静态事实（供盘点台账与报告引用；不作为门禁——合规性已由首次预审判过）
-    rc, out = _run_script("probe_package.py", ["--package", str(exec_root), "--evaluate",
+    rc, out = _run_script("package/probe.py", ["--package", str(exec_root), "--evaluate",
                                                "--static-only", "--json-out", str(run / "probe-static.json")])
     info["static_review_rc"] = rc
     if rc != 0:
@@ -171,7 +171,7 @@ def stage1_prepare(package: Path, run: Path, do_copy: bool = True) -> dict:
             pass
 
     # 盘点台账（check_coverage 的 --inventory 依赖它）
-    rc, out = _run_script("build_inventory.py", ["--probe-report", str(run / "probe-static.json"),
+    rc, out = _run_script("package/inventory.py", ["--probe-report", str(run / "probe-static.json"),
                                                  "--package", str(exec_root),
                                                  "--out", str(run / "inventory.json")])
     info["inventory_rc"] = rc
@@ -224,6 +224,7 @@ def update_gate() -> tuple[dict | None, int]:
     * **有新版但无法自动完成 → 直接终止**，要求用户手动更新后重试（避免用旧版跑出不可复现的结论）。
     """
     sys.path.insert(0, str(SKILL_DIR / "scripts"))
+    sys.path.insert(0, str(SKILL_DIR / "scripts" / "gate"))
     import update_skill as us                                 # noqa: WPS433
     try:
         result = us.check()
@@ -252,6 +253,7 @@ def update_gate() -> tuple[dict | None, int]:
 def run_preflight(package: Path, json_out: str | None = None) -> int:
     """只跑预审。退出码与 preflight.py 一致：0 通过 / 1 包问题 / 2 环境问题。"""
     sys.path.insert(0, str(SKILL_DIR / "scripts"))
+    sys.path.insert(0, str(SKILL_DIR / "scripts" / "gate"))
     import preflight as pf                                   # noqa: WPS433
     report = pf.run(package)
     pf.print_report(report)
@@ -268,6 +270,7 @@ def run_preflight(package: Path, json_out: str | None = None) -> int:
 def preflight_gate(package: Path) -> tuple[dict | None, int]:
     """预审门禁：不通过就打印问题并返回退出码，调用方据此终止。"""
     sys.path.insert(0, str(SKILL_DIR / "scripts"))
+    sys.path.insert(0, str(SKILL_DIR / "scripts" / "gate"))
     import preflight as pf                                   # noqa: WPS433
     report = pf.run(package)
     if report["ok"]:

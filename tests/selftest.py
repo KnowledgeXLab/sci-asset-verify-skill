@@ -112,7 +112,7 @@ def t1_envelope(tmp: Path) -> None:
         f = d / "asset.json"
         f.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
         out = d / "report.json"
-        proc = run([str(SCRIPTS / "validate_envelope.py"), str(d), "--json-out", str(out)], case)
+        proc = run([str(SCRIPTS / "package" / "validate_envelope.py"), str(d), "--json-out", str(out)], case)
         rep = json.loads(out.read_text(encoding="utf-8")) if out.exists() else {}
         res = (rep.get("results") or [{}])[0]
         errs = res.get("errors") or []
@@ -190,7 +190,7 @@ def t1_envelope(tmp: Path) -> None:
     (d / "a.json").write_text(json.dumps(a, ensure_ascii=False), encoding="utf-8")
     (d / "b.json").write_text(json.dumps(b, ensure_ascii=False), encoding="utf-8")
     out = d / "report.json"
-    proc = run([str(SCRIPTS / "validate_envelope.py"), str(d / "a.json"), str(d / "b.json"),
+    proc = run([str(SCRIPTS / "package" / "validate_envelope.py"), str(d / "a.json"), str(d / "b.json"),
                 "--json-out", str(out)], case)
     rep = json.loads(out.read_text(encoding="utf-8")) if out.exists() else {}
     leg = case / "旧三段"
@@ -198,7 +198,7 @@ def t1_envelope(tmp: Path) -> None:
     doc = minimal_envelope(); doc["asset_id"] = "sciasset://mineralmind/data/sample"
     make_artifacts(leg, doc)
     (leg / "asset.json").write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
-    proc = run([str(SCRIPTS / "validate_envelope.py"), str(leg)], case)
+    proc = run([str(SCRIPTS / "package" / "validate_envelope.py"), str(leg)], case)
     record("正例：asset_id 报错文案写明格式规范与各段含义",
            "项目任务书首页" in proc.stdout and "自拟命名空间" in proc.stdout,
            "缺少规范说明")
@@ -326,7 +326,7 @@ def t3_coverage(tmp: Path) -> None:
 
     # 旧 --cases 模式已随 case-minimums 下线：应明确报错并提示改用维度口径
     d = make(1, 1)
-    proc = run([str(SCRIPTS / "check_coverage.py"), "--cases", str(d / "cases.json"),
+    proc = run([str(SCRIPTS / "gate" / "check_coverage.py"), "--cases", str(d / "cases.json"),
                 "--inventory", str(d / "inventory.json"), "--run-dir", str(d)], case)
     record("负例：旧 --cases 模式已下线 → 明确报错并指向 --asset-findings",
            proc.returncode == 2 and "case-minimums.json 已移除" in (proc.stderr or ""),
@@ -345,7 +345,7 @@ def t4_work_copy(tmp: Path) -> None:
     (pkg / "SHA256SUMS").write_text(sums.stdout, encoding="utf-8")
     work = case / "work"
 
-    proc = run([str(SCRIPTS / "work_copy.py"), "init", str(pkg), "--run-id", "run-20260101-000001", "--work-root", str(work)], case)
+    proc = run([str(SCRIPTS / "package" / "work_copy.py"), "init", str(pkg), "--run-id", "run-20260101-000001", "--work-root", str(work)], case)
     state = json.loads((pkg / "asset-runs" / "run-20260101-000001" / "work-copy.json").read_text(encoding="utf-8"))
     record("正例：init 复制并自检文件数/字节/摘要",
            proc.returncode == 0 and (state.get("init_verify") or {}).get("ok") is True,
@@ -354,7 +354,7 @@ def t4_work_copy(tmp: Path) -> None:
     # 在副本里删掉一个文件，再 init：副本已存在被复用 → 自检应失败并删副本
     copy = Path(state["work_copy"])
     (copy / "sub" / "b.txt").unlink()
-    proc = run([str(SCRIPTS / "work_copy.py"), "init", str(pkg), "--run-id", "run-20260101-000001", "--work-root", str(work)], case)
+    proc = run([str(SCRIPTS / "package" / "work_copy.py"), "init", str(pkg), "--run-id", "run-20260101-000001", "--work-root", str(work)], case)
     record("负例：副本缺文件时 init 自检失败、删副本、退出码 1",
            proc.returncode == 1 and not copy.exists(),
            f"rc={proc.returncode} 副本仍在={copy.exists()}")
@@ -368,7 +368,7 @@ def t4_work_copy(tmp: Path) -> None:
                            cwd=pkg2, capture_output=True, text=True)
     (pkg2 / "SHA256SUMS").write_text(sums2.stdout, encoding="utf-8")
     work2 = case / "work2"
-    proc = run([str(SCRIPTS / "work_copy.py"), "init", str(pkg2), "--run-id", "run-20260101-000002",
+    proc = run([str(SCRIPTS / "package" / "work_copy.py"), "init", str(pkg2), "--run-id", "run-20260101-000002",
                 "--work-root", str(work2)], case)
     st2 = json.loads((pkg2 / "asset-runs" / "run-20260101-000002" / "work-copy.json").read_text(encoding="utf-8"))
     sums_entry = (st2.get("init_verify") or {}).get("sums") or [{}]
@@ -378,7 +378,7 @@ def t4_work_copy(tmp: Path) -> None:
            and iv.get("sums_checked") is False and not iv.get("sums"),
            f"rc={proc.returncode} sums_checked={iv.get('sums_checked')} sums={iv.get('sums')}")
 
-    proc = run([str(SCRIPTS / "work_copy.py"), "clean", str(pkg), "--run-id", "run-20260101-000001", "--verify"], case)
+    proc = run([str(SCRIPTS / "package" / "work_copy.py"), "clean", str(pkg), "--run-id", "run-20260101-000001", "--verify"], case)
     state = json.loads((pkg / "asset-runs" / "run-20260101-000001" / "work-copy.json").read_text(encoding="utf-8"))
     vac = state.get("verify_after_clean") or {}
     record("正例：clean 删副本并复核原包（文件数/字节数，不核 SHA256SUMS）",
@@ -584,7 +584,7 @@ def t8_external_refs(tmp: Path) -> None:
         {"资产ID": "2026ZD123456/earth/data/beta", "资产名称": "beta", "版本": "1.0.0", "资产关联": "旧内容"}]},
         ensure_ascii=False), encoding="utf-8")
 
-    proc = run([str(SCRIPTS / "external_refs.py"), "--package", str(pkg)], base)
+    proc = run([str(SCRIPTS / "package" / "external_refs.py"), "--package", str(pkg)], base)
     record("正例：各资产目录都没有 external_assets.json 时合规跳过",
            proc.returncode == 0 and "未发现任何" in proc.stdout, f"rc={proc.returncode}")
 
@@ -594,7 +594,7 @@ def t8_external_refs(tmp: Path) -> None:
                     "target_path": "data/ext-a", "media_type": "inode/directory"}]},
         ensure_ascii=False), encoding="utf-8")
     out = base / "refs.json"
-    proc = run([str(SCRIPTS / "external_refs.py"), "--package", str(pkg), "--rows", str(rows),
+    proc = run([str(SCRIPTS / "package" / "external_refs.py"), "--package", str(pkg), "--rows", str(rows),
                 "--inject", "--json-out", str(out)], base)
     back = {r["资产名称"]: r.get("资产关联") for r in json.loads(rows.read_text(encoding="utf-8"))["rows"]}
     record("正例：只把该资产自己声明的编号写进它那一行（去前缀）",
@@ -604,7 +604,7 @@ def t8_external_refs(tmp: Path) -> None:
     def bad(dirname: str, doc: dict, expect: str) -> None:
         d = make_asset(dirname, f"sciasset://2026ZD123456/earth/data/{dirname}")
         (d / "external_assets.json").write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
-        pr = run([str(SCRIPTS / "external_refs.py"), "--package", str(pkg), "--check",
+        pr = run([str(SCRIPTS / "package" / "external_refs.py"), "--package", str(pkg), "--check",
                   "--json-out", str(d / "r.json")], base)
         rep = json.loads((d / "r.json").read_text(encoding="utf-8"))
         msgs = " ".join(x["message"] for x in rep.get("problems") or [])
@@ -652,7 +652,7 @@ def t9_version_stamp(tmp: Path) -> None:
                  "artifacts": [{"uri": "data/a.csv", "media_type": "text/csv"}],
                  "domain_attributes": {}, "asset_protocol": {}}}, ensure_ascii=False), encoding="utf-8")
     env = tmp / "t9" / "envelope.json"
-    run([str(SCRIPTS / "validate_envelope.py"), str(pkg), "--json-out", str(env)], tmp / "t9")
+    run([str(SCRIPTS / "package" / "validate_envelope.py"), str(pkg), "--json-out", str(env)], tmp / "t9")
     got = json.loads(env.read_text(encoding="utf-8")).get("skill") or {}
     record("正例：包络报告带 skill 版本", got.get("version") == ver,
            f"version={got.get('version')}")
@@ -713,26 +713,26 @@ def t10_report_levels(tmp: Path) -> None:
     ok = write("ok.md", "# R\n\n## 1. 结论\n通过。\n\n## 4. 问题清单\n\n### P0 阻断\n"
                         "| P0-1 | 包络不合规 | 须修 |\n\n### P1 重要\n无\n\n### P2 建议\n"
                         "| P2-1 | 命名建议 | 可选 |\n")
-    proc = run([str(SCRIPTS / "check_report.py"), "--report", str(ok)], d)
+    proc = run([str(SCRIPTS / "gate" / "check_report.py"), "--report", str(ok)], d)
     record("正例：三级齐全的报告通过", proc.returncode == 0, f"rc={proc.returncode}")
 
     clean = write("clean.md", "# R\n\n## 4. 问题清单\n\n### P0 阻断\n无\n\n### P1 重要\n无\n\n"
                               "### P2 建议\n无\n\n**未发现问题。**\n")
-    proc = run([str(SCRIPTS / "check_report.py"), "--report", str(clean)], d)
+    proc = run([str(SCRIPTS / "gate" / "check_report.py"), "--report", str(clean)], d)
     record("正例：无问题时写「未发现问题」也通过", proc.returncode == 0, f"rc={proc.returncode}")
 
     flat = write("flat.md", "# R\n\n## 4. 问题\n- 缺 verify.py\n- 路径写死\n")
-    proc = run([str(SCRIPTS / "check_report.py"), "--report", str(flat)], d)
+    proc = run([str(SCRIPTS / "gate" / "check_report.py"), "--report", str(flat)], d)
     record("负例：不分级的流水清单被拒", proc.returncode == 1 and "分级" in proc.stderr,
            f"rc={proc.returncode}")
 
     none = write("none.md", "# R\n\n## 1. 结论\n通过。\n")
-    proc = run([str(SCRIPTS / "check_report.py"), "--report", str(none)], d)
+    proc = run([str(SCRIPTS / "gate" / "check_report.py"), "--report", str(none)], d)
     record("负例：整节缺失被拒", proc.returncode == 1 and "缺少「问题清单」" in proc.stderr,
            f"rc={proc.returncode}")
 
     empty = write("empty.md", "# R\n\n## 4. 问题清单\n\n### P0 阻断\n\n### P1 重要\n\n### P2 建议\n")
-    proc = run([str(SCRIPTS / "check_report.py"), "--report", str(empty)], d)
+    proc = run([str(SCRIPTS / "gate" / "check_report.py"), "--report", str(empty)], d)
     record("负例：三级全空且没写「未发现问题」被拒",
            proc.returncode == 1 and "未发现问题" in proc.stderr, f"rc={proc.returncode}")
 
@@ -760,7 +760,7 @@ def t11_selfcontained(tmp: Path) -> None:
                  "asset_protocol": {}}}, ensure_ascii=False), encoding="utf-8")
 
     out = d / "sc.json"
-    proc = run([str(SCRIPTS / "check_selfcontained.py"), "--package", str(pkg),
+    proc = run([str(SCRIPTS / "gate" / "check_selfcontained.py"), "--package", str(pkg),
                 "--json-out", str(out)], d)
     rep = json.loads(out.read_text(encoding="utf-8"))
     by_asset = {r["asset_dir"]: r for r in rep["results"]}
@@ -786,7 +786,7 @@ def t11_selfcontained(tmp: Path) -> None:
             "schema_version": "1.0.0",
             "assets": [{"asset_id": "sciasset://2026ZD123456/earth/data/other", "asset_version": "1.0.0",
                         "target_path": "ref/path/declared"}]}, ensure_ascii=False), encoding="utf-8")
-        proc = run([str(SCRIPTS / "check_selfcontained.py"), "--package", str(pkg),
+        proc = run([str(SCRIPTS / "gate" / "check_selfcontained.py"), "--package", str(pkg),
                     "--json-out", str(out)], d)
         rep = json.loads(out.read_text(encoding="utf-8"))
         a = next(r for r in rep["results"] if r["asset_dir"] == "asset-a")
@@ -803,7 +803,7 @@ def t11_selfcontained(tmp: Path) -> None:
 
     # 文档里的绝对路径只算提示，不判违规
     (good / "README.md").write_text("示例：结果写到 /home/someone/out.csv\n", encoding="utf-8")
-    proc = run([str(SCRIPTS / "check_selfcontained.py"), "--package", str(pkg),
+    proc = run([str(SCRIPTS / "gate" / "check_selfcontained.py"), "--package", str(pkg),
                 "--json-out", str(out)], d)
     rep = json.loads(out.read_text(encoding="utf-8"))
     a = next(r for r in rep["results"] if r["asset_dir"] == "asset-a")
@@ -827,7 +827,7 @@ def t11_selfcontained(tmp: Path) -> None:
          "spec": {"metadata": {"environment_type": "docker", "image": "img:1"}, "artifacts": []}},
         ensure_ascii=False), encoding="utf-8")
     out_c = d / "cont.json" if (d := tmp / "t11").exists() else tmp / "cont.json"
-    run([str(SCRIPTS / "check_selfcontained.py"), "--package", str(cont), "--json-out", str(out_c)], tmp)
+    run([str(SCRIPTS / "gate" / "check_selfcontained.py"), "--package", str(cont), "--json-out", str(out_c)], tmp)
     rep_c = json.loads(out_c.read_text(encoding="utf-8"))
     skill_res = next(r for r in rep_c["results"] if r["asset_dir"] == "skill1")
     hard = [v["value"] for v in skill_res["violations"] if v["severity"] != "note"]
@@ -845,7 +845,7 @@ def t11_selfcontained(tmp: Path) -> None:
         encoding="utf-8")
     (plain2 / "tool1" / "run.sh").write_text("DATA=/opt/ai-mineral/x\n", encoding="utf-8")
     out_p = tmp / "plain2.json"
-    run([str(SCRIPTS / "check_selfcontained.py"), "--package", str(plain2), "--json-out", str(out_p)], tmp)
+    run([str(SCRIPTS / "gate" / "check_selfcontained.py"), "--package", str(plain2), "--json-out", str(out_p)], tmp)
     rep_p = json.loads(out_p.read_text(encoding="utf-8"))
     # 文档 token 截断：`.tar.sha256` 不得被截成 `.tar.sh`，`.shp` 不得被截成 `.sh`
     filex = tmp / "t11" / "filex"
@@ -860,7 +860,7 @@ def t11_selfcontained(tmp: Path) -> None:
     (fasset / "readme.md").write_text(
         "镜像摘要见 `img/m-image.tar.sha256`，矢量见 `img/deposit.shp`，脚本见 `img/run.sh`\n", encoding="utf-8")
     out_f = tmp / "filex.json"
-    run([str(SCRIPTS / "probe_package.py"), "--package", str(filex), "--evaluate",
+    run([str(SCRIPTS / "package" / "probe.py"), "--package", str(filex), "--evaluate",
          "--json-out", str(out_f)], tmp)
     miss = (json.loads(out_f.read_text(encoding="utf-8"))["checks"]
             ["doc_refs_profile"]["missing"].get("assetA") or [])
@@ -880,7 +880,7 @@ def t12_run_id(tmp: Path) -> None:
     (pkg / "a.txt").write_text("a\n", encoding="utf-8")
 
     out = d / "run.json"
-    proc = run([str(SCRIPTS / "new_run.py"), "--package", str(pkg), "--json-out", str(out)], d)
+    proc = run([str(SCRIPTS / "package" / "new_run.py"), "--package", str(pkg), "--json-out", str(out)], d)
     payload = json.loads(out.read_text(encoding="utf-8"))
     rid = payload["run_id"]
     record("正例：new_run 生成的批次目录名符合 run-[YYYYMMDD]-[hhmmss]",
@@ -888,24 +888,24 @@ def t12_run_id(tmp: Path) -> None:
            and (pkg / "asset-runs" / rid).is_dir(),
            f"run_id={rid}")
 
-    proc = run([str(SCRIPTS / "new_run.py"), "--package", str(pkg),
+    proc = run([str(SCRIPTS / "package" / "new_run.py"), "--package", str(pkg),
                 "--at", "2026-11-14T10:55:45", "--print"], d)
     record("正例：--at 可指定时间（补录/复现）",
            proc.returncode == 0 and proc.stdout.strip().endswith("run-20261114-105545"),
            f"out={proc.stdout.strip()}")
 
-    proc = run([str(SCRIPTS / "work_copy.py"), "init", str(pkg), "--work-root", str(d / "w")], d)
+    proc = run([str(SCRIPTS / "package" / "work_copy.py"), "init", str(pkg), "--work-root", str(d / "w")], d)
     newdirs = [p.name for p in (pkg / "asset-runs").iterdir() if re.fullmatch(r"run-\d{8}-\d{6}", p.name)]
     record("正例：work_copy 省略 --run-id 时自动生成规范名",
            proc.returncode == 0 and len(newdirs) >= 1, f"dirs={newdirs[:3]}")
 
-    proc = run([str(SCRIPTS / "work_copy.py"), "init", str(pkg), "--run-id", "run-20261113-verify-b5",
+    proc = run([str(SCRIPTS / "package" / "work_copy.py"), "init", str(pkg), "--run-id", "run-20261113-verify-b5",
                 "--work-root", str(d / "w")], d)
     record("负例：非规范 run-id 被拒（提示加 --allow-nonstandard）",
            proc.returncode != 0 and "run-[YYYYMMDD]-[hhmmss]" in (proc.stderr or ""),
            f"rc={proc.returncode}")
 
-    proc = run([str(SCRIPTS / "work_copy.py"), "init", str(pkg), "--run-id", "run-20261113-verify-b5",
+    proc = run([str(SCRIPTS / "package" / "work_copy.py"), "init", str(pkg), "--run-id", "run-20261113-verify-b5",
                 "--allow-nonstandard", "--work-root", str(d / "w")], d)
     record("正例：历史批次加 --allow-nonstandard 可放行", proc.returncode == 0, f"rc={proc.returncode}")
 
@@ -932,7 +932,7 @@ def t13_mount_external(tmp: Path) -> None:
                     "target_path": "ref/path/b", "required": True}]}, ensure_ascii=False), encoding="utf-8")
 
     out = d / "m.json"
-    proc = run([str(SCRIPTS / "mount_external.py"), "--copy-root", str(copy_root),
+    proc = run([str(SCRIPTS / "package" / "mount_external.py"), "--copy-root", str(copy_root),
                 "--json-out", str(out)], d)
     rep = json.loads(out.read_text(encoding="utf-8"))
     link = a_asset / "ref" / "path" / "b"
@@ -941,7 +941,7 @@ def t13_mount_external(tmp: Path) -> None:
            and link.resolve() == (copy_root / "asset-b").resolve(),
            f"rc={proc.returncode} link={link.is_symlink()}")
 
-    proc = run([str(SCRIPTS / "mount_external.py"), "--copy-root", str(copy_root),
+    proc = run([str(SCRIPTS / "package" / "mount_external.py"), "--copy-root", str(copy_root),
                 "--json-out", str(out)], d)
     rep = json.loads(out.read_text(encoding="utf-8"))
     record("正例：重复执行幂等（软链不重复建、不报错）",
@@ -962,7 +962,7 @@ def t13_mount_external(tmp: Path) -> None:
         {"asset_id": "sciasset://2026ZD123456/earth/data/ext-c", "asset_version": "2.0.0"},
         ensure_ascii=False), encoding="utf-8")
     (outside / "data" / "y.csv").write_text("y", encoding="utf-8")
-    proc = run([str(SCRIPTS / "mount_external.py"), "--copy-root", str(copy_root),
+    proc = run([str(SCRIPTS / "package" / "mount_external.py"), "--copy-root", str(copy_root),
                 "--origin-package", str(origin), "--json-out", str(out)], d)
     rep = json.loads(out.read_text(encoding="utf-8"))
     link_c = c_asset / "data" / "ext"
@@ -976,7 +976,7 @@ def t13_mount_external(tmp: Path) -> None:
         "schema_version": "1.0.0",
         "assets": [{"asset_id": "sciasset://2026ZD123456/earth/data/nope", "asset_version": "1.0.0",
                     "target_path": "data/none", "required": True}]}, ensure_ascii=False), encoding="utf-8")
-    proc = run([str(SCRIPTS / "mount_external.py"), "--copy-root", str(copy_root), "--json-out", str(out)], d)
+    proc = run([str(SCRIPTS / "package" / "mount_external.py"), "--copy-root", str(copy_root), "--json-out", str(out)], d)
     rep = json.loads(out.read_text(encoding="utf-8"))
     record("负例：找不到的外部资产只记 missing（退出码仍 0、status=incomplete）",
            proc.returncode == 0 and rep["status"] == "incomplete"
@@ -985,7 +985,7 @@ def t13_mount_external(tmp: Path) -> None:
 
     empty = d / "empty"
     (empty / "x").mkdir(parents=True)
-    proc = run([str(SCRIPTS / "mount_external.py"), "--copy-root", str(empty)], d)
+    proc = run([str(SCRIPTS / "package" / "mount_external.py"), "--copy-root", str(empty)], d)
     record("正例：没有任何 external_assets.json 时无需挂载、退出码 0",
            proc.returncode == 0 and "无需挂载" in proc.stdout, f"rc={proc.returncode}")
 
@@ -1023,13 +1023,13 @@ def t14_mounted_not_checked(tmp: Path) -> None:
         {"asset_id": "sciasset://2026ZD123456/earth/data/asset-ext"}, ensure_ascii=False), encoding="utf-8")
 
     out = d / "env.json"
-    run([str(SCRIPTS / "validate_envelope.py"), str(pkg), "--json-out", str(out)], d)
+    run([str(SCRIPTS / "package" / "validate_envelope.py"), str(pkg), "--json-out", str(out)], d)
     env = json.loads(out.read_text(encoding="utf-8"))
     record("正例：包络只校验包内 2 个资产（挂载副本被跳过）",
            env["summary"]["assets"] == 2, f"assets={env['summary']['assets']}")
 
     out2 = d / "sc.json"
-    run([str(SCRIPTS / "check_selfcontained.py"), "--package", str(pkg), "--json-out", str(out2)], d)
+    run([str(SCRIPTS / "gate" / "check_selfcontained.py"), "--package", str(pkg), "--json-out", str(out2)], d)
     sc = json.loads(out2.read_text(encoding="utf-8"))
     record("正例：自包含只校验包内 2 个资产", sc["assets_checked"] == 2,
            f"checked={sc['assets_checked']}")
@@ -1093,7 +1093,7 @@ def t15_skill_spec(tmp: Path) -> None:
     spec = a / "validate" / "readme.md"
     spec.write_text(good, encoding="utf-8")
     out = d / "spec.json"
-    proc = run([str(SCRIPTS / "check_skill_spec.py"), "--package", str(pkg), "--check",
+    proc = run([str(SKILL / "asset_types" / "skill" / "check_spec.py"), "--package", str(pkg), "--check",
                 "--json-out", str(out)], d)
     rep = json.loads(out.read_text(encoding="utf-8"))
     out5 = d / "sage.json"
@@ -1109,54 +1109,54 @@ def t15_skill_spec(tmp: Path) -> None:
            f"rc={proc.returncode} skills={rep.get('skills')}")
 
     spec.unlink()
-    proc = run([str(SCRIPTS / "check_skill_spec.py"), "--package", str(pkg), "--check"], d)
+    proc = run([str(SKILL / "asset_types" / "skill" / "check_spec.py"), "--package", str(pkg), "--check"], d)
     record("负例：缺 validate/readme.md 被拒", proc.returncode == 1 and "缺少验证说明" in proc.stderr,
            f"rc={proc.returncode}")
 
     (a / "validate" / "test-spec.md").write_text(good, encoding="utf-8")
-    proc = run([str(SCRIPTS / "check_skill_spec.py"), "--package", str(pkg), "--check"], d)
+    proc = run([str(SKILL / "asset_types" / "skill" / "check_spec.py"), "--package", str(pkg), "--check"], d)
     record("负例：用旧的 test-spec.md 文件名被拒（要求改名 readme.md）",
            proc.returncode == 1 and "readme.md" in proc.stderr, f"rc={proc.returncode}")
     (a / "validate" / "test-spec.md").unlink()
 
     spec.write_text(good.replace("## Agent\n- 建议 agent harness：DSH（DeepSeek Harness）Web 会话\n- 装载方式：把资产目录放进 skills 位置，或给出 SKILL.md 路径\n- 建议 agent model：DS-4.1；是否必须特定模型：否\n",
                                  "## Agent\n- 直接跑 validate/validate.py 即可\n"), encoding="utf-8")
-    proc = run([str(SCRIPTS / "check_skill_spec.py"), "--package", str(pkg), "--check"], d)
+    proc = run([str(SKILL / "asset_types" / "skill" / "check_spec.py"), "--package", str(pkg), "--check"], d)
     record("负例：Agent 一节没写 agent 环境（只说跑脚本）被拒",
            proc.returncode == 1 and "agent harness" in proc.stderr, f"rc={proc.returncode}")
 
     spec.write_text(good.replace("- 建议 agent model：DS-4.1；是否必须特定模型：否\n", ""), encoding="utf-8")
-    proc = run([str(SCRIPTS / "check_skill_spec.py"), "--package", str(pkg), "--check"], d)
+    proc = run([str(SKILL / "asset_types" / "skill" / "check_spec.py"), "--package", str(pkg), "--check"], d)
     record("负例：Agent 一节没写 agent model 被拒",
            proc.returncode == 1 and "agent model" in proc.stderr, f"rc={proc.returncode}")
 
     spec.write_text(good.replace("- 输入：validate/cases/C01/points.csv 与 targets.csv\n", "")                         .replace("- 期望输出：interpolated.csv（x,y,value_est,nearest_dist）\n",
                                  "- 跑完就行\n"), encoding="utf-8")
-    proc = run([str(SCRIPTS / "check_skill_spec.py"), "--package", str(pkg), "--check"], d)
+    proc = run([str(SKILL / "asset_types" / "skill" / "check_spec.py"), "--package", str(pkg), "--check"], d)
     record("负例：测试任务没写清输入/输出被拒",
            proc.returncode == 1 and ("输入" in proc.stderr and "输出" in proc.stderr),
            f"rc={proc.returncode}")
 
     bad_gate = good.split("## 通过门槛")[0] + "## 通过门槛\n- 看着对就行\n"
     spec.write_text(bad_gate, encoding="utf-8")
-    proc = run([str(SCRIPTS / "check_skill_spec.py"), "--package", str(pkg), "--check"], d)
+    proc = run([str(SKILL / "asset_types" / "skill" / "check_spec.py"), "--package", str(pkg), "--check"], d)
     record("负例：通过门槛既没指标也没验证脚本被拒",
            proc.returncode == 1 and "通过门槛" in proc.stderr, f"rc={proc.returncode}")
 
     spec.write_text(good.replace("- 输入：validate/cases/C01/points.csv 与 targets.csv",
                                  "- 输入：validate/cases/C09/points.csv 与 targets.csv"), encoding="utf-8")
-    proc = run([str(SCRIPTS / "check_skill_spec.py"), "--package", str(pkg), "--check"], d)
+    proc = run([str(SKILL / "asset_types" / "skill" / "check_spec.py"), "--package", str(pkg), "--check"], d)
     record("负例：文档引用的 validate/ 路径在包内不存在被拒（属于没法验证）",
            proc.returncode == 1 and "不存在" in proc.stderr, f"rc={proc.returncode}")
 
     spec.write_text(good.replace("--artifact <agent 产物目录>（直接判产物，不重跑脚本）",
                                  "--out-dir <dir>"), encoding="utf-8")
-    proc = run([str(SCRIPTS / "check_skill_spec.py"), "--package", str(pkg), "--check"], d)
+    proc = run([str(SKILL / "asset_types" / "skill" / "check_spec.py"), "--package", str(pkg), "--check"], d)
     record("提示：门槛脚本看不出在判 agent 产物时给告警（不阻断）",
            proc.returncode == 0 and "artifact" in proc.stderr, f"rc={proc.returncode}")
 
     spec.write_text("# 测试说明\n\n## Agent\n- 建议 harness：<如 DSH>\n", encoding="utf-8")
-    proc = run([str(SCRIPTS / "check_skill_spec.py"), "--package", str(pkg), "--check"], d)
+    proc = run([str(SKILL / "asset_types" / "skill" / "check_spec.py"), "--package", str(pkg), "--check"], d)
     record("负例：只有模板占位符被拒",
            proc.returncode == 1 and "缺少" in proc.stderr, f"rc={proc.returncode}")
 
@@ -1273,7 +1273,7 @@ def t17_reproducible(tmp: Path) -> None:
     out = d / "bad.json"
     hashes = []
     for _ in range(2):
-        proc = run([str(SCRIPTS / "probe_package.py"), "--package", str(bad_pkg),
+        proc = run([str(SCRIPTS / "package" / "probe.py"), "--package", str(bad_pkg),
                     "--evaluate", "--json-out", str(out)], d)
         hashes.append(proc.stdout.split("指纹 ")[-1].strip())
     record("正例：两次探测事实指纹相同（确定性）", len(set(hashes)) == 1 and len(hashes[0]) >= 8, f"hashes={hashes}")
@@ -1302,7 +1302,7 @@ def t17_reproducible(tmp: Path) -> None:
     env_good["spec"]["artifacts"] = [{"uri": "payload.csv", "media_type": "text/csv"}]
     (good / "b1" / "asset.json").write_text(json.dumps(env_good, ensure_ascii=False), encoding="utf-8")
     out2 = d / "good.json"
-    run([str(SCRIPTS / "probe_package.py"), "--package", str(good), "--evaluate", "--json-out", str(out2)], d)
+    run([str(SCRIPTS / "package" / "probe.py"), "--package", str(good), "--evaluate", "--json-out", str(out2)], d)
     rep2 = json.loads(out2.read_text(encoding="utf-8"))["verdict"]
     cov_good = {c["check_id"]: c for c in rep2["coverage"]}
     record("正例：资产有 validate/cases.json 时 P1-VERIFY-DOC 判 pass（不因字段名不匹配误判 na）",
@@ -1318,7 +1318,7 @@ def t17_reproducible(tmp: Path) -> None:
     (sec_pkg / "c1" / ".credentials.yaml").write_text(
         "INKSTONE_API_KEY: sk-live-abcdefghijklmnop123456\n", encoding="utf-8")
     out_s1 = d / "sec1.json"
-    run([str(SCRIPTS / "probe_package.py"), "--package", str(sec_pkg), "--evaluate",
+    run([str(SCRIPTS / "package" / "probe.py"), "--package", str(sec_pkg), "--evaluate",
          "--json-out", str(out_s1)], d)
     ids_s1 = {f["check_id"]: f["level"] for f in json.loads(out_s1.read_text(encoding="utf-8"))["verdict"]["findings"]}
     record("负例：包内出现 .credentials.yaml → P0-SECRET（阻断）", ids_s1.get("P0-SECRET") == "P0", f"ids={ids_s1}")
@@ -1326,7 +1326,7 @@ def t17_reproducible(tmp: Path) -> None:
     (sec_pkg / "c1" / ".credentials.yaml").unlink()
     (sec_pkg / "c1" / "run.py").write_text('K = "sk-live-abcdefghijklmnop123456"\n', encoding="utf-8")
     out_s2 = d / "sec2.json"
-    run([str(SCRIPTS / "probe_package.py"), "--package", str(sec_pkg), "--evaluate",
+    run([str(SCRIPTS / "package" / "probe.py"), "--package", str(sec_pkg), "--evaluate",
          "--json-out", str(out_s2)], d)
     ids_s2 = {f["check_id"]: f["level"] for f in json.loads(out_s2.read_text(encoding="utf-8"))["verdict"]["findings"]}
     record("负例：正文里硬编码 sk- 密钥 → P0-SECRET", ids_s2.get("P0-SECRET") == "P0", f"ids={ids_s2}")
@@ -1334,7 +1334,7 @@ def t17_reproducible(tmp: Path) -> None:
     (sec_pkg / "c1" / "run.py").unlink()
     (sec_pkg / "c1" / "readme.md").write_text("用环境变量 INKSTONE_API_KEY 注入，不落盘\n", encoding="utf-8")
     out_s3 = d / "sec3.json"
-    run([str(SCRIPTS / "probe_package.py"), "--package", str(sec_pkg), "--evaluate",
+    run([str(SCRIPTS / "package" / "probe.py"), "--package", str(sec_pkg), "--evaluate",
          "--json-out", str(out_s3)], d)
     ids_s3 = {f["check_id"] for f in json.loads(out_s3.read_text(encoding="utf-8"))["verdict"]["findings"]}
     record("正例：只提环境变量名、无密钥值时不误报 P0-SECRET", "P0-SECRET" not in ids_s3, f"ids={ids_s3}")
@@ -1344,7 +1344,7 @@ def t17_reproducible(tmp: Path) -> None:
     (sec_pkg / "c1" / "run.py").write_text(
         'print("--output reports/task-01-without-knowledge.html")\n', encoding="utf-8")
     out_s4 = d / "sec4.json"
-    run([str(SCRIPTS / "probe_package.py"), "--package", str(sec_pkg), "--evaluate",
+    run([str(SCRIPTS / "package" / "probe.py"), "--package", str(sec_pkg), "--evaluate",
          "--json-out", str(out_s4)], d)
     ids_s4 = {f["check_id"] for f in json.loads(out_s4.read_text(encoding="utf-8"))["verdict"]["findings"]}
     record("负例（误报回归）：文档里的 task-01-without-knowledge 不被当成 sk- 密钥",
@@ -1355,7 +1355,7 @@ def t17_reproducible(tmp: Path) -> None:
     (sec_pkg / "c1" / "container_check.sh").write_text(
         'LLM_API_KEY=\nMESSAGE_UPDATE_URL=http://x\n', encoding="utf-8")
     out_s5 = d / "sec5.json"
-    run([str(SCRIPTS / "probe_package.py"), "--package", str(sec_pkg), "--evaluate",
+    run([str(SCRIPTS / "package" / "probe.py"), "--package", str(sec_pkg), "--evaluate",
          "--json-out", str(out_s5)], d)
     ids_s5 = {f["check_id"] for f in json.loads(out_s5.read_text(encoding="utf-8"))["verdict"]["findings"]}
     record("负例（误报回归）：空值 LLM_API_KEY= 跨行不吃下一行 MESSAGE_UPDATE_URL",
@@ -1374,7 +1374,7 @@ def t17_reproducible(tmp: Path) -> None:
         "入口 `RUN/run_agent.py`；链接 [说明](payload/source/RUN/run_agent.py)；入口 `RUN/ghost.py`\n",
         encoding="utf-8")
     out_d = d / "docref.json"
-    run([str(SCRIPTS / "probe_package.py"), "--package", str(dr), "--json-out", str(out_d)], d)
+    run([str(SCRIPTS / "package" / "probe.py"), "--package", str(dr), "--json-out", str(out_d)], d)
     miss_d = json.loads(out_d.read_text(encoding="utf-8"))["checks"]["doc_refs_profile"]["missing"].get("a1") or []
     record("负例（误报回归）：以子仓库为基准的路径与链接文字不误报，真缺失的 ghost.py 仍报",
            miss_d == ["RUN/ghost.py"], f"missing={miss_d}")
@@ -1388,7 +1388,7 @@ def t17_reproducible(tmp: Path) -> None:
         {"status": "missing_config", "missing": ["model", "api_key"], "api_key_present": False},
         ensure_ascii=False), encoding="utf-8")
     out_g1 = d / "sage1.json"
-    run([str(SCRIPTS / "probe_package.py"), "--package", str(sec_pkg), "--run-dir", str(sage_run),
+    run([str(SCRIPTS / "package" / "probe.py"), "--package", str(sec_pkg), "--run-dir", str(sage_run),
          "--evaluate", "--json-out", str(out_g1)], d)
     f_g1 = [f for f in json.loads(out_g1.read_text(encoding="utf-8"))["verdict"]["findings"]
             if f["check_id"] == "P0-SAGE"]
@@ -1403,7 +1403,7 @@ def t17_reproducible(tmp: Path) -> None:
         {"status": "completed", "runs": [{"asset": "c1", "ok": True}]}, ensure_ascii=False),
         encoding="utf-8")
     out_g2 = d / "sage2.json"
-    run([str(SCRIPTS / "probe_package.py"), "--package", str(sec_pkg), "--run-dir", str(sage_run),
+    run([str(SCRIPTS / "package" / "probe.py"), "--package", str(sec_pkg), "--run-dir", str(sage_run),
          "--evaluate", "--json-out", str(out_g2)], d)
     rep_g2 = json.loads(out_g2.read_text(encoding="utf-8"))
     ids_g2 = {f["check_id"] for f in rep_g2["verdict"]["findings"]}
@@ -1413,7 +1413,7 @@ def t17_reproducible(tmp: Path) -> None:
 
     (sage_run / "sage-need.json").write_text(json.dumps({"needed": False}, ensure_ascii=False), encoding="utf-8")
     out_g3 = d / "sage3.json"
-    run([str(SCRIPTS / "probe_package.py"), "--package", str(sec_pkg), "--run-dir", str(sage_run),
+    run([str(SCRIPTS / "package" / "probe.py"), "--package", str(sec_pkg), "--run-dir", str(sage_run),
          "--evaluate", "--json-out", str(out_g3)], d)
     cov_g3 = {c["check_id"]: c for c in json.loads(out_g3.read_text(encoding="utf-8"))["verdict"]["coverage"]}
     record("正例：不需要 Sage 的包把 P0-SAGE 标 na 并写理由",
@@ -1428,7 +1428,7 @@ def t17_reproducible(tmp: Path) -> None:
         "asset_type": "data", "name": "e1", "asset_version": "1.0.0",
         "spec": {"artifacts": []}}, ensure_ascii=False), encoding="utf-8")
     out_e = d / "badenv.json"
-    run([str(SCRIPTS / "probe_package.py"), "--package", str(bad_env), "--evaluate",
+    run([str(SCRIPTS / "package" / "probe.py"), "--package", str(bad_env), "--evaluate",
          "--json-out", str(out_e)], d)
     rep_e = json.loads(out_e.read_text(encoding="utf-8"))
     ids_e = {f["check_id"]: f for f in rep_e["verdict"]["findings"]}
@@ -1440,7 +1440,7 @@ def t17_reproducible(tmp: Path) -> None:
     # 格式声明归一化：ATIF 不能被当成 tif（子串误判），geotiff 仍要识别
     sys.path.insert(0, str(SCRIPTS))
     import importlib.util as _ilu
-    _spec = _ilu.spec_from_file_location("_ve", SCRIPTS / "validate_envelope.py")
+    _spec = _ilu.spec_from_file_location("_ve", SCRIPTS / "package" / "validate_envelope.py")
     _ve = _ilu.module_from_spec(_spec); _spec.loader.exec_module(_ve)
     fam_atif = _ve._declared_families("ATIF")
     fam_gt = _ve._declared_families("geotiff")
@@ -1454,7 +1454,7 @@ def t17_reproducible(tmp: Path) -> None:
     # ③ 文档引用不存在脚本 → P1-DOC-REF
     (good / "b1" / "readme.md").write_text("run `scripts/run_all.py` first\n", encoding="utf-8")
     out3 = d / "doc.json"
-    run([str(SCRIPTS / "probe_package.py"), "--package", str(good), "--evaluate", "--json-out", str(out3)], d)
+    run([str(SCRIPTS / "package" / "probe.py"), "--package", str(good), "--evaluate", "--json-out", str(out3)], d)
     rep3 = json.loads(out3.read_text(encoding="utf-8"))["verdict"]
     ids3 = {f["check_id"]: f["level"] for f in rep3["findings"]}
     record("正例：文档指向不存在的脚本 → P1-DOC-REF（P1 不是 P0）",
@@ -1468,7 +1468,7 @@ def t17_reproducible(tmp: Path) -> None:
                                     "asset_type": "data", "name": name, "asset_version": "1.0.0",
                                     "spec": {"artifacts": []}}, ensure_ascii=False), encoding="utf-8")
     out4 = d / "root_asset.json"
-    run([str(SCRIPTS / "probe_package.py"), "--package", str(root_pkg), "--evaluate",
+    run([str(SCRIPTS / "package" / "probe.py"), "--package", str(root_pkg), "--evaluate",
          "--json-out", str(out4)], d)
     rep4 = json.loads(out4.read_text(encoding="utf-8"))
     ids4 = {f["check_id"]: f for f in rep4["verdict"]["findings"]}
@@ -1497,7 +1497,7 @@ def t17_reproducible(tmp: Path) -> None:
         "### P1 重要\n\n| 编号 | 归属 | 问题 |\n|---|---|---|\n"
         "| P1-1 | b1 | P1-DOC-REF 引用缺失 |\n\n### P2 建议\n\n无\n\n## 5. 证据保留口径\n\nx\n",
         encoding="utf-8")
-    proc2 = run([str(SCRIPTS / "check_report.py"), "--report", str(run_dir2 / "validation-report.md")], d)
+    proc2 = run([str(SCRIPTS / "gate" / "check_report.py"), "--report", str(run_dir2 / "validation-report.md")], d)
     blob2 = (proc2.stdout or "") + (proc2.stderr or "")
     record("提示：P0/P1 行没写归属（也不含资产名/包级）时报告警",
            "归属" in blob2 and "未写归属" in blob2 and "P1-1 | b1" not in blob2, f"rc={proc2.returncode}")
@@ -1519,7 +1519,7 @@ def t17_reproducible(tmp: Path) -> None:
         "| P1-1 | 包级（readme.md） | P1-DOC-FACT 包根说明算术错误 |\n"
         "| P1-2 | a2 | P1-DOC-REF 资产内引用缺失 |\n\n### P2 建议\n\n无\n\n## 5. 证据保留口径\n\nx\n",
         encoding="utf-8")
-    proc3 = run([str(SCRIPTS / "check_report.py"), "--report", str(run_dir3 / "validation-report.md")], d)
+    proc3 = run([str(SCRIPTS / "gate" / "check_report.py"), "--report", str(run_dir3 / "validation-report.md")], d)
     blob3 = (proc3.stdout or "") + (proc3.stderr or "")
     record("提示：归属为包根一级文件时报告警，且要求「直接移除、不要降 P2」",
            "包根一级文件" in blob3 and "不要降为 P2" in blob3 and "P1-2 | a2" not in blob3,
@@ -1532,7 +1532,7 @@ def t17_reproducible(tmp: Path) -> None:
         "| P1-1 | a2 | P1-VERSION lifecycle 全部为 draft，未验证就交付 |\n\n"
         "### P2 建议\n\n无\n\n## 5. 证据保留口径\n\nx\n",
         encoding="utf-8")
-    proc4 = run([str(SCRIPTS / "check_report.py"), "--report", str(run_dir3 / "validation-report.md")], d)
+    proc4 = run([str(SCRIPTS / "gate" / "check_report.py"), "--report", str(run_dir3 / "validation-report.md")], d)
     blob4 = (proc4.stdout or "") + (proc4.stderr or "")
     # 有 sage-need 却没带 --run-dir → 告警（P0-SAGE 会漏判）
     run_dir4 = d / "run4"
@@ -1543,7 +1543,7 @@ def t17_reproducible(tmp: Path) -> None:
         "---\nskill_version: x\ngenerated_at: y\n---\n\n# 报告\n\n## 4. 问题清单\n\n"
         "### P0 阻断\n\n无\n\n### P1 重要\n\n无\n\n### P2 建议\n\n无\n\n"
         "## 5. 证据保留口径\n\nx\n", encoding="utf-8")
-    proc4b = run([str(SCRIPTS / "check_report.py"), "--report", str(run_dir4 / "validation-report.md")], d)
+    proc4b = run([str(SCRIPTS / "gate" / "check_report.py"), "--report", str(run_dir4 / "validation-report.md")], d)
     blob4b = (proc4b.stdout or "") + (proc4b.stderr or "")
     record("提示：需要 Sage 但探测没带 --run-dir（缺 sage_profile）时报告警",
            "sage_profile" in blob4b and "--run-dir" in blob4b, f"rc={proc4b.returncode}")
@@ -1675,7 +1675,7 @@ def _harbor_asset_json(t: Path, typ: str = "task") -> None:
 
 
 def _probe(pkg: Path, out: Path, tmp: Path) -> dict:
-    run([str(SCRIPTS / "probe_package.py"), "--package", str(pkg), "--evaluate",
+    run([str(SCRIPTS / "package" / "probe.py"), "--package", str(pkg), "--evaluate",
          "--json-out", str(out)], tmp)
     return json.loads(out.read_text(encoding="utf-8"))["verdict"]
 
@@ -1856,14 +1856,14 @@ def t20_verify_entry(tmp: Path) -> None:
         "name": "a1", "asset_version": "1.0.0", "spec": {"artifacts": []}}, ensure_ascii=False),
         encoding="utf-8")
 
-    proc = run([str(SCRIPTS / "verify_entry.py"), "--package", str(pkg), "--skip-preflight", "--ignore-update", "--emit-prompt"], tmp)
+    proc = run([str(SCRIPTS / "entry.py"), "--package", str(pkg), "--skip-preflight", "--ignore-update", "--emit-prompt"], tmp)
     out = proc.stdout or ""
     record("正例：--emit-prompt 输出固定合同（含包路径、批次目录、必跑命令、判定口径）",
-           proc.returncode == 0 and str(pkg) in out and "probe_package.py --package" in out
+           proc.returncode == 0 and str(pkg) in out and "package/probe.py" in out
            and "check_report.py" in out and "P0-SECRET" in out and "不参考" in out,
            f"rc={proc.returncode}")
 
-    proc2 = run([str(SCRIPTS / "verify_entry.py"), "--package", str(pkg), "--skip-preflight", "--ignore-update", "--init"], tmp)
+    proc2 = run([str(SCRIPTS / "entry.py"), "--package", str(pkg), "--skip-preflight", "--ignore-update", "--init"], tmp)
     runs = sorted(pkg.glob("asset-runs/run-*"))
     contract = runs[0] / "verify-task.md" if runs else None
     state = runs[0] / "state.json" if runs else None
@@ -1880,7 +1880,7 @@ def t20_verify_entry(tmp: Path) -> None:
                and st.get("contract") == "verify-task.md" and "sci-asset-verify-skill" in text,
                f"state={ {k: st.get(k) for k in ('skill_version', 'skill_commit')} }")
 
-    proc3 = run([str(SCRIPTS / "verify_entry.py"), "--package", str(tmp / "nope"), "--emit-prompt"], tmp)
+    proc3 = run([str(SCRIPTS / "entry.py"), "--package", str(tmp / "nope"), "--emit-prompt"], tmp)
     record("负例：包不存在时退出码 1", proc3.returncode == 1, f"rc={proc3.returncode}")
 
     # 合同必须写明"不得带历史上下文"
@@ -1891,7 +1891,7 @@ def t20_verify_entry(tmp: Path) -> None:
                "合同缺执行环境约束")
 
     # isolated：dry-run 打印启动命令且不执行；stub 跑通后主进程只收摘要
-    proc_d = run([str(SCRIPTS / "verify_entry.py"), "--package", str(pkg), "--skip-preflight", "--ignore-update", "--isolated", "--dry-run"], tmp)
+    proc_d = run([str(SCRIPTS / "entry.py"), "--package", str(pkg), "--skip-preflight", "--ignore-update", "--isolated", "--dry-run"], tmp)
     out_d = proc_d.stdout or ""
     dirs_d = sorted(pkg.glob("asset-runs/run-*"))
     cmd_json = dirs_d[-1] / "isolated-agent" / "cmd.json" if dirs_d else None
@@ -1903,7 +1903,7 @@ def t20_verify_entry(tmp: Path) -> None:
            f"rc={proc_d.returncode}")
 
     stub = "python3 -c \"import json,pathlib,sys;r=pathlib.Path.cwd();(r/'probe-report.json').write_text(json.dumps({'verdict':{'summary':{'P0':0,'P1':0},'coverage_summary':{'pass':11,'na':5}}}));(r/'validation-report.md').write_text('# ok');print('stub done')\""
-    proc_i = run([str(SCRIPTS / "verify_entry.py"), "--package", str(pkg), "--skip-preflight", "--ignore-update", "--isolated",
+    proc_i = run([str(SCRIPTS / "entry.py"), "--package", str(pkg), "--skip-preflight", "--ignore-update", "--isolated",
                   "--timeout", "60"], tmp, env_extra={"VERIFY_ENTRY_STUB_CMD": stub})
     out_i = proc_i.stdout or ""
     dirs_i = sorted(pkg.glob("asset-runs/run-*"))
@@ -1983,7 +1983,7 @@ def t20_verify_entry(tmp: Path) -> None:
     (badpkg / "a1" / "asset.json").write_text(json.dumps({"asset_id": "bad-id", "asset_type": "data"}),
                                               encoding="utf-8")
     (badpkg / "junk").mkdir()
-    proc_pf = run([str(SCRIPTS / "preflight.py"), "--package", str(badpkg)], tmp)
+    proc_pf = run([str(SCRIPTS / "gate" / "preflight.py"), "--package", str(badpkg)], tmp)
     record("负例：预审挡住包根 asset.json / 非法 asset_id / 无 asset.json 的目录",
            proc_pf.returncode in (1, 2) and "包根不应有 asset.json" in proc_pf.stdout
            and "asset_id 不符合" in proc_pf.stdout and "没有 asset.json" in proc_pf.stdout,
@@ -2010,12 +2010,12 @@ def t20_verify_entry(tmp: Path) -> None:
                                 "media_type": "text/csv", "role": "primary-data",
                                 "sha256": _sha, "size_bytes": len(_pay.encode())}],
                  "domain_attributes": {}, "asset_protocol": {}}}, ensure_ascii=False), encoding="utf-8")
-    proc_pf2 = run([str(SCRIPTS / "preflight.py"), "--package", str(goodpkg)], tmp)
+    proc_pf2 = run([str(SCRIPTS / "gate" / "preflight.py"), "--package", str(goodpkg)], tmp)
     record("正例：预审对合规最小包放行（阻断 0）",
            proc_pf2.returncode == 0 and "预审：通过" in proc_pf2.stdout, f"rc={proc_pf2.returncode}")
 
     # 预审门禁：--isolated 遇到坏包必须终止且不建批次
-    proc_gate = run([str(SCRIPTS / "verify_entry.py"), "--package", str(badpkg), "--ignore-update", "--isolated",
+    proc_gate = run([str(SCRIPTS / "entry.py"), "--package", str(badpkg), "--ignore-update", "--isolated",
                      "--dry-run", "--ignore-update"], tmp)
     record("负例：预审不通过时 --isolated 直接终止、不生成批次目录",
            proc_gate.returncode in (1, 2) and "预审" in (proc_gate.stdout + proc_gate.stderr)
@@ -2050,7 +2050,7 @@ def t20_verify_entry(tmp: Path) -> None:
                        "privacy": "none", "usage_constraints": []},
         "spec": {"metadata": {"format": ["csv"]}, "artifacts": [], "domain_attributes": {},
                  "asset_protocol": {}}}, ensure_ascii=False), encoding="utf-8")
-    run([str(SCRIPTS / "probe_package.py"), "--package", str(pkg_early), "--run-dir", str(run_dir),
+    run([str(SCRIPTS / "package" / "probe.py"), "--package", str(pkg_early), "--run-dir", str(run_dir),
          "--evaluate", "--json-out", str(run_dir / "probe-report.json")], tmp)
     prof = (json.loads((run_dir / "probe-report.json").read_text(encoding="utf-8"))["checks"]
             .get("sage_profile") or {})
@@ -2064,7 +2064,7 @@ def t20_verify_entry(tmp: Path) -> None:
         "---\nskill: sci-asset-verify-skill\nskill_version: 1.4-beta.1-dev\n"
         "generated_at: 2026-01-01T00:00:00+08:00\n---\n\n# 报告\n\n## 结论\n\n通过\n\n"
         "## 问题清单\n\nP0、P1、P2 均为无。\n", encoding="utf-8")
-    proc_cr = run([str(SCRIPTS / "check_report.py"), "--report", str(run_dir / "validation-report.md")], tmp)
+    proc_cr = run([str(SCRIPTS / "gate" / "check_report.py"), "--report", str(run_dir / "validation-report.md")], tmp)
     out_cr = (proc_cr.stdout or "") + (proc_cr.stderr or "")
     record("负例：报告写通过但 Sage/harbor 判定没跑完 → check_report 告警",
            "needs_detect" in out_cr and "harbor_run.py 尚未执行" in out_cr, f"rc={proc_cr.returncode}")
@@ -2093,7 +2093,7 @@ def t20_verify_entry(tmp: Path) -> None:
     (s1pkg / "a1" / "validate" / "validate.py").write_text("import sys; sys.exit(0)\n", encoding="utf-8")
     (s1pkg / "a1" / "validate" / "cases.json").write_text(
         json.dumps({"cases": [{"id": "C01"}]}), encoding="utf-8")
-    proc_s1 = run([str(SCRIPTS / "verify_entry.py"), "--package", str(s1pkg), "--init",
+    proc_s1 = run([str(SCRIPTS / "entry.py"), "--package", str(s1pkg), "--init",
                    "--ignore-update"], tmp, env_extra={"ASSET_WORK_ROOT": str(tmp / "work")})
     _runs = sorted(s1pkg.glob("asset-runs/run-*"))
     _run = _runs[-1] if _runs else None
@@ -2126,7 +2126,7 @@ def t20_verify_entry(tmp: Path) -> None:
             "dimensions": _dims, "cases": {}, "confirmed": [], "dismissed": [], "notes": []},
             ensure_ascii=False), encoding="utf-8")
         run([str(SCRIPTS / "collect_asset_reports.py"), "--run", str(_run)], tmp)
-        _pcv = run([str(SCRIPTS / "check_coverage.py"), "--asset-findings",
+        _pcv = run([str(SCRIPTS / "gate" / "check_coverage.py"), "--asset-findings",
                     str(_run / "asset-findings.json")], tmp)
         _cvok = _pcv.returncode == 0 and "维度覆盖" in _pcv.stdout
         # 删一条 P1 维度 → 应报不足
@@ -2136,7 +2136,7 @@ def t20_verify_entry(tmp: Path) -> None:
             "dimensions": _dims_less, "cases": {}, "confirmed": [], "dismissed": [], "notes": []},
             ensure_ascii=False), encoding="utf-8")
         run([str(SCRIPTS / "collect_asset_reports.py"), "--run", str(_run)], tmp)
-        _pcv2 = run([str(SCRIPTS / "check_coverage.py"), "--asset-findings",
+        _pcv2 = run([str(SCRIPTS / "gate" / "check_coverage.py"), "--asset-findings",
                      str(_run / "asset-findings.json")], tmp)
         _cvok = _cvok and _pcv2.returncode == 1 and "不足" in (_pcv2.stdout + _pcv2.stderr)
     record("正例：check_coverage --asset-findings 按 P1 维度核对（齐全达标 / 缺一条报不足）",
@@ -2154,7 +2154,7 @@ def t20_verify_entry(tmp: Path) -> None:
         {"declared": 1, "resolved": [], "missing": [{"asset_id": "sciasset://p/n/data/ext",
                                                      "target_path": "ext", "required": True}]}),
         encoding="utf-8")
-    proc_cc = run([str(SCRIPTS / "check_copy.py"), "--source", str(csrc), "--copy", str(ccopy),
+    proc_cc = run([str(SCRIPTS / "gate" / "check_copy.py"), "--source", str(csrc), "--copy", str(ccopy),
                    "--mounts", str(ccopy.parent / "external-mounts.json")], tmp)
     record("负例：required 外部资产没挂上 → check_copy 判副本不可信",
            proc_cc.returncode == 1 and "COPY-MOUNT-MISSING" in proc_cc.stdout,
@@ -2163,7 +2163,7 @@ def t20_verify_entry(tmp: Path) -> None:
     (ccopy.parent / "external-mounts.json").write_text(json.dumps({"declared": 0, "resolved": []}),
                                                        encoding="utf-8")
     os.symlink(str(csrc / "a1" / "payload" / "d.csv"), ccopy / "a1" / "leak.csv")
-    proc_cc2 = run([str(SCRIPTS / "check_copy.py"), "--source", str(csrc), "--copy", str(ccopy),
+    proc_cc2 = run([str(SCRIPTS / "gate" / "check_copy.py"), "--source", str(csrc), "--copy", str(ccopy),
                     "--mounts", str(ccopy.parent / "external-mounts.json")], tmp)
     record("负例：软链指回原包 → check_copy 判副本隔离失效",
            proc_cc2.returncode == 1 and "COPY-SYMLINK-ESCAPE" in proc_cc2.stdout,
@@ -2171,7 +2171,7 @@ def t20_verify_entry(tmp: Path) -> None:
 
     (ccopy / "a1" / "leak.csv").unlink()
     (ccopy / "a1" / "payload" / "d.csv").unlink()
-    proc_cc3 = run([str(SCRIPTS / "check_copy.py"), "--source", str(csrc), "--copy", str(ccopy),
+    proc_cc3 = run([str(SCRIPTS / "gate" / "check_copy.py"), "--source", str(csrc), "--copy", str(ccopy),
                     "--mounts", str(ccopy.parent / "external-mounts.json")], tmp)
     record("负例：副本缺文件 → check_copy 报 COPY-FILE-MISSING",
            proc_cc3.returncode == 1 and "COPY-FILE-MISSING" in proc_cc3.stdout,
@@ -2193,7 +2193,7 @@ def t20_verify_entry(tmp: Path) -> None:
         "spec": {"metadata": {"format": ["csv"]}, "artifacts": [], "domain_attributes": {},
                  "asset_protocol": {}}}, ensure_ascii=False), encoding="utf-8")
     os.symlink(str(absl / "a1" / "payload" / "d.csv"), absl / "a1" / "payload" / "link.csv")
-    run([str(SCRIPTS / "probe_package.py"), "--package", str(absl), "--evaluate", "--static-only",
+    run([str(SCRIPTS / "package" / "probe.py"), "--package", str(absl), "--evaluate", "--static-only",
          "--json-out", str(absl / "p.json")], tmp)
     _pa = json.loads((absl / "p.json").read_text(encoding="utf-8"))
     _abs = (_pa["checks"].get("outside_refs_profile") or {}).get("absolute_symlinks") or []
@@ -2236,7 +2236,7 @@ def t20_verify_entry(tmp: Path) -> None:
     (extpkg / "a1" / "external_assets.json").write_text(json.dumps({"assets": [
         {"asset_id": "sciasset://ns/data/x", "asset_version": "1.0.0", "target_path": "ext"}]}),
         encoding="utf-8")
-    proc_ext = run([str(SCRIPTS / "preflight.py"), "--package", str(extpkg)], tmp)
+    proc_ext = run([str(SCRIPTS / "gate" / "preflight.py"), "--package", str(extpkg)], tmp)
     record("负例：预审阶段就挡住 external_assets.json 格式不合规（asset_id 三段 / 缺 schema_version）",
            proc_ext.returncode in (1, 2) and "PREFLIGHT-EXTERNAL" in (proc_ext.stdout + proc_ext.stderr),
            f"rc={proc_ext.returncode}")
@@ -2246,7 +2246,7 @@ def t20_verify_entry(tmp: Path) -> None:
     sys.path.insert(0, str(SCRIPTS))
     from asset_types import TYPES as _AT, applies_to                 # noqa: WPS433
     _names = list(_AT)
-    _probe_src = (SCRIPTS / "probe_package.py").read_text(encoding="utf-8")
+    _probe_src = (SCRIPTS / "package" / "probe.py").read_text(encoding="utf-8")
     record("正例：类型专项检查拆到 asset_types/（8 个模块，probe_package 不再内联实现）",
            _names == ["benchmark", "data", "environment", "model", "skill", "task", "tool", "trajectory"]
            and "def probe_data_declarations" not in _probe_src
@@ -2374,7 +2374,7 @@ def t20_verify_entry(tmp: Path) -> None:
     _env_sage = {k: "" for k in ("SAGE_BASE_URL", "SAGE_API_KEY", "SAGE_LLM_BASE_URL", "SAGE_LLM_API_KEY")}
     _env_sage["HOME"] = str(tmp / "t20-empty-home")
     (tmp / "t20-empty-home").mkdir(exist_ok=True)
-    _ps = run([str(SCRIPTS / "preflight.py"), "--package", str(_sagepkg)], tmp, env_extra=_env_sage)
+    _ps = run([str(SCRIPTS / "gate" / "preflight.py"), "--package", str(_sagepkg)], tmp, env_extra=_env_sage)
     _pout = (_ps.stdout or "") + (_ps.stderr or "")
     record("正例：预审阶段发现 Sage 需要却没配 → **暂停核验**并向用户索取配置",
            _ps.returncode == 2 and "PREFLIGHT-SAGE" in _pout and "需要" in _pout
@@ -2462,7 +2462,7 @@ def t20_verify_entry(tmp: Path) -> None:
         "### P0 阻断\n\n无\n\n### P1 重要\n\n| 编号 | 归属 | 问题 |\n|---|---|---|\n"
         "| P1-1 | a1 | 上次判过这个包是 P1 |\n\n### P2 建议\n\n无\n\n## 5. 证据保留口径\n\nx\n",
         encoding="utf-8")
-    proc_h = run([str(SCRIPTS / "check_report.py"), "--report", str(run_h / "validation-report.md")], tmp)
+    proc_h = run([str(SCRIPTS / "gate" / "check_report.py"), "--report", str(run_h / "validation-report.md")], tmp)
     blob_h = (proc_h.stdout or "") + (proc_h.stderr or "")
     record("负例：报告以「上次判过」为判定依据时告警（历史污染）",
            "跨会话" in blob_h and "上次判" in blob_h, f"rc={proc_h.returncode}")

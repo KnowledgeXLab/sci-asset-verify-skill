@@ -6,7 +6,7 @@
 所以在这里把事实整理成稳定的台账结构。
 
 用法：
-  python scripts/build_inventory.py --probe-report <run>/probe-report.json \
+  python scripts/package/inventory.py --probe-report <run>/probe-report.json \
       --package <资产根目录> --out <run>/inventory.json
 
 输出结构：

@@ -23,7 +23,7 @@ import tempfile
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parents[1]
-PROBE = SKILL / "scripts" / "probe_package.py"
+PROBE = SKILL / "scripts" / "package" / "probe.py"
 
 
 def sha(text: str) -> str:

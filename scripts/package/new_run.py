@@ -5,9 +5,9 @@
 同一批核验的所有产物都落在这个目录里，便于按时间顺序追溯与对齐。
 
 用法：
-  python scripts/new_run.py --package <资产根目录>              # 创建并打印路径
-  python scripts/new_run.py --package <资产根目录> --print      # 只打印，不创建
-  python scripts/new_run.py --package <资产根目录> --at 2026-11-14T10:55:45   # 指定时间（补录/复现）
+  python scripts/package/new_run.py --package <资产根目录>              # 创建并打印路径
+  python scripts/package/new_run.py --package <资产根目录> --print      # 只打印，不创建
+  python scripts/package/new_run.py --package <资产根目录> --at 2026-11-14T10:55:45   # 指定时间（补录/复现）
 
 退出码：0 成功；2 参数问题。
 """

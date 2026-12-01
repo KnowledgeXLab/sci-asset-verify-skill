@@ -11,7 +11,7 @@
 退出码：0 覆盖充足；1 存在覆盖不足（可用 --no-gate 只出报告不拦）；2 读取失败。
 
 用法：
-  python scripts/check_coverage.py --cases <run>/cases.json [--inventory <run>/inventory.json] \
+  python scripts/gate/check_coverage.py --cases <run>/cases.json [--inventory <run>/inventory.json] \
       [--run-dir <run>] [--report <run>/validation-report.md] [--min-per-type tool=4,data=2] \
       [--no-gate] [--json-out <run>/coverage.json]
 """
@@ -31,7 +31,7 @@ except Exception:                        # noqa: BLE001
     def _stamp(payload):
         return payload
 
-DEFAULT_MIN = Path(__file__).resolve().parents[1] / 'assets' / 'case-minimums.json'
+DEFAULT_MIN = Path(__file__).resolve().parents[2] / 'assets' / 'case-minimums.json'
 BEGIN, END = '<!-- coverage:begin -->', '<!-- coverage:end -->'
 TYPE_CN = {'data': 'data 数据', 'tool': 'tool 工具', 'model': 'model 模型',
            'environment': 'environment 环境', 'skill': 'skill 技能', 'task': 'task 任务',
@@ -57,7 +57,7 @@ def asset_type_of(case):
     return str(case.get('asset_type') or 'unknown')
 
 
-DIM_DEFAULT = Path(__file__).resolve().parents[1] / 'assets' / 'validation-dimensions.json'
+DIM_DEFAULT = Path(__file__).resolve().parents[2] / 'assets' / 'validation-dimensions.json'
 
 
 def dimension_gate(args) -> int:

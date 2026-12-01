@@ -6,7 +6,7 @@
 `assets/audit-checks.json` 再把事实映射到固定严重度。
 
 用法：
-  python scripts/probe_package.py --package <包根> [--json-out <run>/probe-report.json]
+  python scripts/package/probe.py --package <包根> [--json-out <run>/probe-report.json]
 
 输出（节选）：
   package_summary / governance_profile / lifecycle_profile / artifact_integrity /
@@ -26,7 +26,8 @@ from collections import Counter
 from pathlib import PurePosixPath
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))     # 仓库根（asset_types 包）
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))     # 仓库根（asset_types 包）
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))     # scripts（_layout 等内部模块）
 import asset_types
 
 try:
@@ -645,8 +646,8 @@ except Exception:  # noqa: BLE001
     static_issues = None
 
 RISKY_LICENSE = ('仅限内部', '仅限项目内部', '禁止再分发', '禁止修改', '不得再分发', 'internal only', 'no redistribution')
-SKILL_DIR = Path(__file__).resolve().parents[1]   # skill 仓库根（文档引用 skill 自带脚本时按它解析）
-CHECKLIST = Path(__file__).resolve().parents[1] / 'assets' / 'audit-checks.json'
+SKILL_DIR = Path(__file__).resolve().parents[2]   # skill 仓库根（文档引用 skill 自带脚本时按它解析）
+CHECKLIST = Path(__file__).resolve().parents[2] / 'assets' / 'audit-checks.json'
 
 
 def evaluate(checks: dict, intent: str = 'delivery') -> dict:

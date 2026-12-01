@@ -18,7 +18,7 @@ description: 科学数字资产交付与验收：阅读资产包并提炼使用�
 不假设对方用什么 harness（DSH / Claude Code / Codex / Cursor / 其它），**核验的第一条命令固定为**：
 
 ```bash
-python3 scripts/verify_entry.py --package <包根> --init
+python3 scripts/entry.py --package <包根> --init
 ```
 
 它创建规范批次目录 `asset-runs/run-<YYYYMMDD>-<hhmmss>/`，并把**固定执行合同**写成
@@ -27,7 +27,7 @@ python3 scripts/verify_entry.py --package <包根> --init
 - 执行者（人或 agent）**照 `verify-task.md` 执行**，不要凭记忆重排步骤；
 - 结论由脚本门禁校验（`probe_package.py --evaluate`、`check_coverage.py`、`check_report.py`），
   不依赖模型自觉；
-- 只想看要做什么、不落盘：`python3 scripts/verify_entry.py --package <包根> --emit-prompt`；
+- 只想看要做什么、不落盘：`python3 scripts/entry.py --package <包根> --emit-prompt`；
 - **要隔离历史上下文**：加 `--isolated`——它在**全新进程**里按合同执行（harness 取自
   `scripts/harnesses/`（一个 harness 一个适配器），默认首选已安装的；`--dry-run` 只看会启动什么命令），主进程只收
   `P0/P1 数量 / 覆盖摘要 / 报告路径 / 日志路径`；凭据只经环境变量注入，跑完清理残留。
@@ -52,7 +52,7 @@ python scripts/update_skill.py --apply --json-out <run>/skill-update.json
 同一份包、同一版 skill、同一交付用途（`--intent`），结论必须一致。做法是**固定过程与判据**：
 
 ```
-python scripts/probe_package.py --package <包根> --evaluate --json-out <run>/probe-report.json
+python scripts/package/probe.py --package <包根> --evaluate --json-out <run>/probe-report.json
 ```
 
 它先抽取**确定性事实**（同包多次运行指纹相同），再按 `assets/audit-checks.json` 的固定清单给出**写死级别**的结论。
@@ -141,18 +141,18 @@ python scripts/probe_package.py --package <包根> --evaluate --json-out <run>/p
 
 在原始资产根目录下创建 `<资产根目录>/asset-runs/run-[YYYYMMDD]-[hhmmss]/`（**批次目录名唯一规范形式**：`run-` + 8 位日期 + `-` + 6 位时间，本地时区），中间结果和最终产物统一放入该目录。后文产物路径均相对此 run 目录。每次新运行使用唯一 run_id；恢复时复用原目录。保留原始资产文件，盘点时排除 asset-runs，避免将运行产物再次登记为资产。写入：
 - `inventory.json`：资产 ID/类型/版本/来源路径/关键文件 SHA256/关联资产/证据路径/待补信息。
-- `envelope-report.json`：**只校验、不构造**。用 `scripts/validate_envelope.py` 校验包内已有资产描述文件（`asset.json`/`catalog.json`）是否符合规范 §4 公共包络（schema 见 `assets/asset-envelope.schema.json`，含 §5 类型专有要求与 §6/§7 约束），逐资产给出 error/warning 与字段路径，并核对**本地实体是否真的在包内**（路径可达、`size_bytes`/`sha256` 一致，≤64MB 的文件实测摘要）；schema 交叉校验有 `jsonschema` 就用、没有就用内置轻量实现，报告中如实标注引擎；包内没有描述文件时记 `no_envelope` 并说明缺失，不由 skill 代写包络。
+- `envelope-report.json`：**只校验、不构造**。用 `scripts/package/validate_envelope.py` 校验包内已有资产描述文件（`asset.json`/`catalog.json`）是否符合规范 §4 公共包络（schema 见 `assets/asset-envelope.schema.json`，含 §5 类型专有要求与 §6/§7 约束），逐资产给出 error/warning 与字段路径，并核对**本地实体是否真的在包内**（路径可达、`size_bytes`/`sha256` 一致，≤64MB 的文件实测摘要）；schema 交叉校验有 `jsonschema` 就用、没有就用内置轻量实现，报告中如实标注引擎；包内没有描述文件时记 `no_envelope` 并说明缺失，不由 skill 代写包络。
 - `usage.md`：各资产用途、适用边界、输入字段及单位、输出字段及单位、运行环境、实际入口与示例命令；明确本地路径、服务端路径和下载 URL。
 - `state.json`：各阶段 pending/running/completed/failed/blocked/not_applicable 的**分型值**（见第 3 步）、产物路径及恢复入口。
 
-**在副本里执行，产物写回原包**：所有会运行包内代码、写中间文件、需要清空输出目录的操作都在副本中进行，用 `scripts/work_copy.py` 管理：
+**在副本里执行，产物写回原包**：所有会运行包内代码、写中间文件、需要清空输出目录的操作都在副本中进行，用 `scripts/package/work_copy.py` 管理：
 
-批次目录统一用 `scripts/new_run.py` 生成，不要自己起名字：
+批次目录统一用 `scripts/package/new_run.py` 生成，不要自己起名字：
 
 ```
-python scripts/new_run.py --package <资产根目录>          # 创建并打印 asset-runs/run-[YYYYMMDD]-[hhmmss]
-python scripts/work_copy.py init  <资产根目录> --manifest  # 省略 --run-id 时自动生成规范名
-python scripts/work_copy.py clean <资产根目录> --run-id run-YYYYMMDD-hhmmss --verify
+python scripts/package/new_run.py --package <资产根目录>          # 创建并打印 asset-runs/run-[YYYYMMDD]-[hhmmss]
+python scripts/package/work_copy.py init  <资产根目录> --manifest  # 省略 --run-id 时自动生成规范名
+python scripts/package/work_copy.py clean <资产根目录> --run-id run-YYYYMMDD-hhmmss --verify
 ```
 
 `work_copy.py` 会校验批次名：不符合 `run-[YYYYMMDD]-[hhmmss]` 直接报错；续跑/补录历史批次时加 `--allow-nonstandard` 放行。
@@ -178,7 +178,7 @@ python scripts/work_copy.py clean <资产根目录> --run-id run-YYYYMMDD-hhmmss
 唯一允许的外部引用方式是本资产目录下的 `external_assets.json` 按资产编号声明（见第 2 步与 `references/registration.md`）。
 
 ```
-python scripts/check_selfcontained.py --package <资产根目录> --json-out <run>/selfcontained-report.json
+python scripts/gate/check_selfcontained.py --package <资产根目录> --json-out <run>/selfcontained-report.json
 ```
 
 它逐个资产检查两类东西：① `asset.json` 里的本地路径（`spec.artifacts[].uri`、`spec.asset_protocol` 的 `repository_uri`/`path`）；
@@ -194,7 +194,7 @@ python scripts/check_selfcontained.py --package <资产根目录> --json-out <ru
 
 **表头以 skill 内置 schema 为准**：填表标准是 `assets/external-list-schema.json`（对外发版清单 23 个字段的名称、顺序、类型、枚举与填写口径，取自规范 §7.3）。**不检查、不套用用户自定义模板**，也不为了适配某个模板改写字段集；飞书 CLI 在外发环境不可用，故表头已固化在该文件里。用户显式指定另一份 schema 时，才把该 schema 落成 `registration/schema-snapshot.json` 并记录与内置 schema 的差异，否则一律以内置为准。**资产ID 由包络生成，不手写**：先跑 `python scripts/asset_ids.py --package <资产根目录> --rows rows.json --inject`，它把包络里的 `asset_id` 去掉 `sciasset://` 前缀写进「资产ID」列，即 `{project-id}/{namespace}/{asset-type}/{slug}`——**不含版本号**（规范 §4.1 要求 asset_id 稳定），版本由清单的「版本」列表达。
 
-**外部资产引用是可选文件，存在即校验**：资产目录下有 `external_assets.json`（声明包内未随附、需平台按资产编号解析的资产），先跑 `python scripts/external_refs.py --package <资产根目录> --rows rows.json --inject`；它校验 asset_id 四段格式、asset_version、target_path（相对 POSIX 路径、不得越出包根）、重复引用，通过后把引用编号写进清单最后一列「资产关联」——只放 `external_assets.json` 里声明的 `asset_id`（去 `sciasset://` 前缀、英文逗号分隔、不重复），没有该文件时该列留空（不写「不适用」不写描述）；`required` 可不填，缺省视为 true。文件不存在则跳过，该列保持原值。校验不通过时必须停下修包，不能带着不合规的引用继续登记。
+**外部资产引用是可选文件，存在即校验**：资产目录下有 `external_assets.json`（声明包内未随附、需平台按资产编号解析的资产），先跑 `python scripts/package/external_refs.py --package <资产根目录> --rows rows.json --inject`；它校验 asset_id 四段格式、asset_version、target_path（相对 POSIX 路径、不得越出包根）、重复引用，通过后把引用编号写进清单最后一列「资产关联」——只放 `external_assets.json` 里声明的 `asset_id`（去 `sciasset://` 前缀、英文逗号分隔、不重复），没有该文件时该列留空（不写「不适用」不写描述）；`required` 可不填，缺省视为 true。文件不存在则跳过，该列保持原值。校验不通过时必须停下修包，不能带着不合规的引用继续登记。
 
 **用脚本生成表格，生成即自检**：把每行内容整理成 `rows.json`（`{"rows":[{...}],"cases":[{...}]}`，键名与 schema 的 `header` 一致），然后
 
@@ -227,7 +227,7 @@ python scripts/build_list.py --rows rows.json --out registration/科学数字资
 | **通过门槛** | 指标阈值（如 `value_est_exact = 0`）或**对 agent 产物**的验证脚本（如 `validate/validate.py`） |
 
 ```
-python scripts/check_skill_spec.py --package <资产根目录> --check --json-out <run>/skill-validate-readme.json
+python asset_types/skill/check_spec.py --package <资产根目录> --check --json-out <run>/skill-validate-readme.json
 ```
 
 - 文件名固定为 `validate/readme.md`（Markdown）；`test-spec.md` / `test-spec.json` 已废弃，出现会提示改名。
@@ -267,7 +267,7 @@ python scripts/run_skill_agent.py --list-harnesses     # 看预设与"本机装�
 用例若用到**别的资产**（`external_assets.json` 里声明的那些），不把它们放到位就跑不起来。挂载在**工作副本内**完成，原资产包不动：
 
 ```
-python scripts/mount_external.py --copy-root <副本根> \
+python scripts/package/mount_external.py --copy-root <副本根> \
     --origin-package <原始资产包根> [--search-root <用户给的挂载目录> ...] --json-out <run>/external-mounts.json
 ```
 
@@ -330,7 +330,7 @@ python scripts/harbor_run.py --package <工作副本根> --run-dir <run> [--task
 
 **有模型：** 核对权重与预处理/词表/描述符/模型架构版本，按提供环境建立隔离运行环境；优先复用包内推理或服务入口。CLI/库可调用部署与常驻服务部署分别记录；用户要求服务时必须有可访问推理端点、进程管理及启动/停止方法。记录实际加载权重、hash、设备、依赖版本、命令、日志和一次推理响应。仅有远程模型别名时记录远程依赖，不声称本地部署权重。只有权重无入口时，依据架构说明构建最小适配器；架构信息缺失则阻塞该模型分支。
 
-部署与探针在副本中执行（`scripts/work_copy.py init` 之后 cd 进副本），`deployment/` 仍写回原始包的 run 目录。凭证通过环境变量/凭证存储引用，日志不包含密钥。包内没有 MCP 端点或没有可部署组件时，不要笼统写 `not_applicable`，按两种情况区分并记入 state.json：
+部署与探针在副本中执行（`scripts/package/work_copy.py init` 之后 cd 进副本），`deployment/` 仍写回原始包的 run 目录。凭证通过环境变量/凭证存储引用，日志不包含密钥。包内没有 MCP 端点或没有可部署组件时，不要笼统写 `not_applicable`，按两种情况区分并记入 state.json：
 
 - `not_applicable_no_such_asset`：包内确实没有该类型资产（例如纯数据/工具包没有模型、没有 MCP 服务）——这是合规跳过；
 - `not_supported_by_skill`：包内有该类型资产，但本 skill 没有对应验收步骤（environment 的镜像/硬件/网络策略、trajectory 的 ATIF 结构、benchmark 的 metrics/submission/组合引用等）——这是能力缺口，必须在 state.json 与交付说明里写明"未覆盖"，不得用 not_applicable 掩盖。
@@ -368,7 +368,7 @@ python scripts/stamp_report.py --run <资产根目录>/asset-runs/<run_id>
 写报告前**必须先跑一次带 run 目录的判定**，把固定清单的结论（尤其 `P0-SAGE`）落到 `probe-report.json`：
 
 ```
-python scripts/probe_package.py --package <包根> --run-dir <本次 run 目录> --evaluate \
+python scripts/package/probe.py --package <包根> --run-dir <本次 run 目录> --evaluate \
     --json-out probe-report.json
 ```
 
@@ -377,7 +377,7 @@ python scripts/probe_package.py --package <包根> --run-dir <本次 run 目录>
 `check_id`，覆盖表的 `na` 理由也照抄进去。
 
 按固定协议写中文 `validation-report.md`（格式见 [references/validation.md](references/validation.md)）。写报告前先跑维度覆盖门禁：
-`python scripts/check_coverage.py --asset-findings <run>/asset-findings.json`，它核对每个资产的 P1 维度是否都给全，缺则报「覆盖不足」并以非 0 退出。
+`python scripts/gate/check_coverage.py --asset-findings <run>/asset-findings.json`，它核对每个资产的 P1 维度是否都给全，缺则报「覆盖不足」并以非 0 退出。
 
 报告格式（front matter、问题清单三级、归属要求、表格竖线转义）与判定口径见 [references/validation.md](references/validation.md)，写完跑 `check_report.py` 自查。
 

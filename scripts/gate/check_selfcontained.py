@@ -13,8 +13,8 @@
    解析后越出资产目录即 violations；越到**包内另一个资产目录**时额外提示改用 external_assets.json。
 
 用法：
-  python scripts/check_selfcontained.py --package <包根> [--json-out FILE] [--quiet]
-  python scripts/check_selfcontained.py --package <包根> --asset <资产目录名>
+  python scripts/gate/check_selfcontained.py --package <包根> [--json-out FILE] [--quiet]
+  python scripts/gate/check_selfcontained.py --package <包根> --asset <资产目录名>
 
 退出码：0 全部自包含；1 存在越界引用；2 参数/IO 错误。
 """

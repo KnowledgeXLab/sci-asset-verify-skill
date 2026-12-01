@@ -59,7 +59,7 @@
 
 ## 外部资产引用（可选文件）
 
-**这是唯一允许的外部引用方式。** 资产目录内不得出现任何指向目录外的文件/目录引用（由 `scripts/check_selfcontained.py` 校验，越界即 P0）；确实无法随包交付的数据/工具，只能在**包根目录**放一份 `external_assets.json`，声明平台应按资产编号解析的资产。格式取自《课题5 地学科学问题收集包核验报告》附录：
+**这是唯一允许的外部引用方式。** 资产目录内不得出现任何指向目录外的文件/目录引用（由 `scripts/gate/check_selfcontained.py` 校验，越界即 P0）；确实无法随包交付的数据/工具，只能在**包根目录**放一份 `external_assets.json`，声明平台应按资产编号解析的资产。格式取自《课题5 地学科学问题收集包核验报告》附录：
 
 ```json
 {
@@ -86,7 +86,7 @@
 校验与回填走脚本，不手写：
 
 ```
-python scripts/external_refs.py --package <资产根目录> --rows registration/rows.json --inject
+python scripts/package/external_refs.py --package <资产根目录> --rows registration/rows.json --inject
 ```
 
 脚本会校验上述规则（含重复引用、包内路径是否存在告警），通过后把引用明细写进清单最后一列「资产关联」，形如

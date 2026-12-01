@@ -17,9 +17,9 @@
 
 用法
 ----
-  python scripts/external_refs.py --package <资产根目录>                 # 逐个资产目录校验并打印
-  python scripts/external_refs.py --package <资产根目录> --rows rows.json --inject
-  python scripts/external_refs.py --package <资产根目录> --check         # 有错则退出码 1
+  python scripts/package/external_refs.py --package <资产根目录>                 # 逐个资产目录校验并打印
+  python scripts/package/external_refs.py --package <资产根目录> --rows rows.json --inject
+  python scripts/package/external_refs.py --package <资产根目录> --check         # 有错则退出码 1
 
 退出码：0 正常（含"文件不存在"这一合规情形）；1 校验未通过；2 参数/IO 错误。
 """

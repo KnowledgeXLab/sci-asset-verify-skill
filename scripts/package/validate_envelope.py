@@ -5,7 +5,7 @@
 jsonschema，会额外用 assets/asset-envelope.schema.json 复核一次（结果以本脚本规则为准）。
 
 用法：
-  python scripts/validate_envelope.py <路径...> [--json-out FILE] [--strict] [--quiet]
+  python scripts/package/validate_envelope.py <路径...> [--json-out FILE] [--strict] [--quiet]
   # <路径> 可以是文件（asset.json / catalog.json / 任意 JSON 或 JSONL）或目录（递归找
   # asset.json、*.asset.json、catalog.json）
 
@@ -24,6 +24,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))  # scripts（_version/_layout）
+
 try:                                     # 布局约定：跳过核验期挂载进来的外部资产副本
     from _layout import is_mounted_external as _is_mounted
 except Exception:                        # noqa: BLE001
@@ -36,7 +38,7 @@ except Exception:                        # noqa: BLE001
     def _stamp(payload):
         return payload
 
-SCHEMA_FILE = pathlib.Path(__file__).resolve().parents[1] / 'assets' / 'asset-envelope.schema.json'
+SCHEMA_FILE = pathlib.Path(__file__).resolve().parents[2] / 'assets' / 'asset-envelope.schema.json'
 
 ASSET_TYPES = ['data', 'tool', 'model', 'environment', 'skill', 'task', 'trajectory', 'benchmark']
 LIFECYCLE = ['draft', 'validated', 'published', 'deprecated', 'withdrawn']
@@ -582,7 +584,7 @@ def _import_jsonschema():
         return jsonschema
     except Exception:  # noqa: BLE001
         pass
-    vendor = Path(__file__).resolve().parents[1] / 'vendor'
+    vendor = Path(__file__).resolve().parents[2] / 'vendor'
     if vendor.is_dir() and str(vendor) not in sys.path:
         sys.path.insert(0, str(vendor))
         try:

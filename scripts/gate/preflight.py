@@ -35,7 +35,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-SKILL_DIR = Path(__file__).resolve().parents[1]
+SKILL_DIR = Path(__file__).resolve().parents[2]
 ASSET_TYPES = {"data", "tool", "model", "environment", "skill", "task", "trajectory", "benchmark"}
 REQUIRED_FIELDS = ("schema_version", "asset_id", "asset_type", "name", "description",
                    "asset_version", "domains", "task_classes", "provenance", "governance", "spec")
@@ -51,7 +51,7 @@ def check_env(pkg: Path | None = None) -> dict:
     if sys.version_info < (3, 9):
         _add(blockers, "error", "PREFLIGHT-PY", f"Python 版本过低：{sys.version.split()[0]}（需 ≥3.9）")
 
-    for rel in ("VERSION", "scripts/probe_package.py", "scripts/check_report.py"):
+    for rel in ("VERSION", "scripts/package/probe.py", "scripts/gate/check_report.py"):
         if not (SKILL_DIR / rel).is_file():
             _add(blockers, "error", "PREFLIGHT-SKILL", f"skill 缺少文件：{rel}")
 
@@ -180,10 +180,9 @@ def check_package(pkg: Path) -> dict:
         _add(blockers, "error", "P0-STRUCT", "资产包里没有任何资产目录", str(pkg))
 
     # probe 静态判定（跳过需 run 产物的三项）：把 P0 级 findings 直接转成阻断项
-    probe = SKILL_DIR / "scripts" / "probe_package.py"
+    probe = SKILL_DIR / "scripts" / "package" / "probe.py"
     if probe.is_file() and subdirs:
         try:
-            import tempfile
             with tempfile.TemporaryDirectory() as td:
                 out = Path(td) / "preflight-probe.json"
                 p = subprocess.run([sys.executable, str(probe), "--package", str(pkg), "--evaluate",
@@ -215,7 +214,7 @@ def check_package(pkg: Path) -> dict:
             _add(warnings, "warn", "PREFLIGHT-PROBE", f"静态判定执行失败（跳过）：{exc}")
 
     # external_assets.json 格式规范（只在建副本后才能挂载，但**格式**现在就该验）
-    extf = SKILL_DIR / "scripts" / "external_refs.py"
+    extf = SKILL_DIR / "scripts" / "package" / "external_refs.py"
     if extf.is_file() and subdirs:
         try:
             p = subprocess.run([sys.executable, str(extf), "--package", str(pkg), "--check",
