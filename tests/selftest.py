@@ -2294,6 +2294,15 @@ def t20_verify_entry(tmp: Path) -> None:
 
     (_run2 / "agents" / "a1" / "findings.json").write_text(json.dumps({
         "asset": "a1", "asset_type": "data", "status": "completed", "blocked_reason": "",
+        "dimensions": [
+            {"id": "d-entry", "level": "P1", "status": "pass", "evidence": "r:1"},
+            {"id": "d-decl", "level": "P1", "status": "pass", "evidence": "r:2"},
+            {"id": "d-run", "level": "P1", "status": "pass", "evidence": "r:3"},
+            {"id": "d-usage", "level": "P1", "status": "pass", "evidence": "r:4"},
+            {"id": "d-doc-ref", "level": "P2", "status": "pass", "evidence": "r:5"},
+            {"id": "data-integrity", "level": "P1", "status": "pass", "evidence": "r:6"},
+            {"id": "data-structure", "level": "P1", "status": "pass", "evidence": "r:7"},
+            {"id": "data-spec-consistency", "level": "P1", "status": "pass", "evidence": "r:8"}],
         "cases": {"planned": 1, "executed": 1, "passed": 1, "failed": 0, "blocked": 0},
         "confirmed": [{"level": "P1", "check_id": "P1-DECL", "summary": "记录数不符",
                        "evidence": "metadata.json:1", "criterion": "声明与实体一致"}],
@@ -2372,6 +2381,66 @@ def t20_verify_entry(tmp: Path) -> None:
     _cout = (_pc.stdout or "") + (_pc.stderr or "")
     record("负例：资产 completed 但缺 usage.md → collect 报不合规",
            _pc.returncode == 1 and "缺 usage.md" in _cout, f"rc={_pc.returncode}")
+
+    # 维度表：8 类资产都有定义，data/tool 等非 task 含 P1 维度
+    _dim = json.loads((SKILL / "assets" / "validation-dimensions.json").read_text(encoding="utf-8"))
+    _types_ok = all(t in _dim["by_type"] for t in
+                    ("data", "tool", "model", "skill", "environment", "trajectory", "benchmark", "task"))
+    _p1_counts = {t: sum(1 for d in (_dim["common"] + _dim["by_type"][t]) if d["level"] == "P1")
+                  for t in _dim["by_type"] if t != "task_note"}
+    record("正例：validation-dimensions 覆盖 8 类，非 task 类型 P1 维度数在 3~10 之间",
+           _types_ok and all(3 <= v <= 10 for k, v in _p1_counts.items() if k != "task"),
+           f"p1={_p1_counts}")
+
+    # collect：缺 P1 维度 → 报不合规
+    _dr = tmp / "t20-dims" / "run-z"; (_dr / "agents" / "d1").mkdir(parents=True)
+    (_dr / "agents" / "d1" / "usage.md").write_text("# d1\n", encoding="utf-8")
+    (_dr / "agents" / "d1" / "findings.json").write_text(json.dumps({
+        "asset": "d1", "asset_type": "data", "status": "completed", "blocked_reason": "",
+        "dimensions": [{"id": "d-entry", "level": "P1", "status": "pass", "evidence": "r:1"}],
+        "cases": {}, "confirmed": [], "dismissed": [], "notes": []}, ensure_ascii=False), encoding="utf-8")
+    _pd = run([str(SCRIPTS / "collect_asset_reports.py"), "--run", str(_dr)], tmp)
+    _od = (_pd.stdout or "") + (_pd.stderr or "")
+    record("负例：缺 P1 维度 → collect 报不合规",
+           _pd.returncode == 1 and "缺少必查维度" in _od, f"rc={_pd.returncode}")
+
+    # collect：维度级别写错 / 自创 P0 → 报不合规
+    (_dr / "agents" / "d1" / "findings.json").write_text(json.dumps({
+        "asset": "d1", "asset_type": "data", "status": "completed", "blocked_reason": "",
+        "dimensions": [
+            {"id": "d-entry", "level": "P2", "status": "pass", "evidence": "r:1"},
+            {"id": "d-decl", "level": "P1", "status": "pass", "evidence": "r:2"},
+            {"id": "d-run", "level": "P1", "status": "pass", "evidence": "r:3"},
+            {"id": "d-usage", "level": "P1", "status": "na"},
+            {"id": "data-integrity", "level": "P1", "status": "pass", "evidence": "r:4"},
+            {"id": "data-structure", "level": "P1", "status": "pass", "evidence": "r:5"},
+            {"id": "data-spec-consistency", "level": "P1", "status": "pass", "evidence": "r:6"}],
+        "cases": {}, "confirmed": [{"level": "P0", "summary": "x", "evidence": "y:1"}],
+        "dismissed": [], "notes": []}, ensure_ascii=False), encoding="utf-8")
+    _pd2 = run([str(SCRIPTS / "collect_asset_reports.py"), "--run", str(_dr)], tmp)
+    _od2 = (_pd2.stdout or "") + (_pd2.stderr or "")
+    record("负例：维度级别与表不一致 / na 缺理由 / confirmed 自创 P0 → 均报不合规",
+           _pd2.returncode == 1 and "级别应为 P1" in _od2 and "必须写 reason" in _od2
+           and "不得自行判 P0" in _od2, f"rc={_pd2.returncode}")
+
+    # dispatch：合约里内联维度表（P1 必须出现）
+    _dc = tmp / "t20-dim-dispatch" / "run-d"; _dc.mkdir(parents=True)
+    _pkg2 = tmp / "t20-dim-pkg"; (_pkg2 / "g1").mkdir(parents=True)
+    (_pkg2 / "g1" / "asset.json").write_text(json.dumps({
+        "schema_version": "1.0.0", "asset_id": "sciasset://2026ZD000014/ns/data/g1",
+        "asset_type": "data", "name": "g1", "description": "d", "asset_version": "1.0.0",
+        "lifecycle": "validated", "domains": [{"id": "domain:earth-science"}],
+        "task_classes": [{"id": "operation:analysis"}],
+        "provenance": {"created_time": "2026-01-01T00:00:00+08:00",
+                       "provider": [{"name": "示例单位", "role": "provider"}], "source": {"kind": "original"}},
+        "governance": {"license": "CC-BY-4.0", "access": "public", "risk_level": "low",
+                       "privacy": "none", "usage_constraints": []},
+        "spec": {"metadata": {"format": ["csv"]}, "artifacts": [], "domain_attributes": {},
+                 "asset_protocol": {}}}, ensure_ascii=False), encoding="utf-8")
+    run([str(SCRIPTS / "dispatch_asset.py"), "--run", str(_dc), "--package", str(_pkg2), "--all"], tmp)
+    _ct = (_dc / "agents" / "g1" / "contract.md").read_text(encoding="utf-8")
+    record("正例：派活合约内联该类型的维度表（含 data-integrity 与 P1 必查提示）",
+           "data-integrity" in _ct and "P1 维度必须全部出现" in _ct, "contract 缺维度表")
 
     # 报告引用跨会话记忆必须告警
     run_h = tmp / "t20" / "hist"

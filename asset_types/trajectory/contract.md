@@ -64,9 +64,14 @@ ATIF 结构（当前无专项静态检查，格式层由 validate_envelope 覆�
   "asset_type": "trajectory",
   "status": "completed",
   "blocked_reason": "",
+  "dimensions": [
+    {"id": "d-entry", "level": "P1", "status": "pass", "evidence": "readme.md:12"},
+    {"id": "traj-schema", "level": "P1", "status": "fail", "evidence": "payload/d.csv:3",
+     "summary": "一句话说明问题"}
+  ],
   "cases": {"planned": 0, "executed": 0, "passed": 0, "failed": 0, "blocked": 0},
-  "confirmed": [{"level": "P0", "check_id": "", "summary": "", "evidence": "相对路径:行号", "criterion": ""}],
-  "dismissed": [{"level": "P1", "summary": "", "why_false_positive": ""}],
+  "confirmed": [{"level": "P1", "dimension": "traj-schema", "summary": "…", "evidence": "…"}],
+  "dismissed": [{"level": "P2", "summary": "…", "why_false_positive": "…"}],
   "usage": "usage.md",
   "deployment": "deployment.json",
   "notes": []

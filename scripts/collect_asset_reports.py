@@ -22,6 +22,22 @@ import sys
 from pathlib import Path
 
 LEVELS = ('P0', 'P1')
+DIM_FILE = Path(__file__).resolve().parents[1] / 'assets' / 'validation-dimensions.json'
+
+
+def load_dimensions(asset_type: str) -> dict:
+    """返回 {dim_id: {level, name}}——该类型的通用维度 + 专项维度。task 走 harbor，返回空。"""
+    try:
+        spec = json.loads(DIM_FILE.read_text(encoding='utf-8'))
+    except Exception:                                    # noqa: BLE001
+        return {}
+    if asset_type == 'task':
+        return {}
+    rows = {}
+    for d in (spec.get('common') or []) + (spec.get('by_type', {}).get(asset_type) or []):
+        if d.get('id'):
+            rows[d['id']] = {'level': d.get('level'), 'name': d.get('name') or ''}
+    return rows
 
 
 def load(p: Path):
@@ -48,6 +64,32 @@ def validate(doc: dict, asset: str) -> list[str]:
     for i, f in enumerate(doc.get('dismissed') or []):
         if not str(f.get('why_false_positive') or '').strip():
             errs.append(f'dismissed[{i}] 缺 why_false_positive（自查误报必须写排除理由）')
+
+    # 维度检查：P1 必须都出现；级别必须与维度表一致；na/blocked 必须写理由
+    dims = load_dimensions(str(doc.get('asset_type') or ''))
+    if dims:
+        got = {str(x.get('id')): x for x in (doc.get('dimensions') or [])}
+        missing = [k for k, v in dims.items() if v['level'] == 'P1' and k not in got]
+        if missing:
+            errs.append('缺少必查维度（P1）：' + ', '.join(missing))
+        for k, x in got.items():
+            if k not in dims:
+                errs.append(f'dimensions 出现未定义的维度 id：{k}')
+                continue
+            if str(x.get('level')) != dims[k]['level']:
+                errs.append(f'维度 {k} 级别应为 {dims[k]["level"]}，实际 {x.get("level")}')
+            st = str(x.get('status'))
+            if st not in ('pass', 'fail', 'na', 'blocked'):
+                errs.append(f'维度 {k} status 必须是 pass/fail/na/blocked，实际 {st!r}')
+            if st in ('na', 'blocked') and not str(x.get('reason') or '').strip():
+                errs.append(f'维度 {k} 为 {st} 必须写 reason')
+        # confirmed 的级别必须落在维度表里，且不得出现 P0（P0 只来自机检）
+        for i, f in enumerate(doc.get('confirmed') or []):
+            lv = str(f.get('level'))
+            if lv == 'P0':
+                errs.append(f'confirmed[{i}] 不得自行判 P0（P0 只来自 probe_package 机检）')
+            if f.get('dimension') and f['dimension'] not in dims:
+                errs.append(f'confirmed[{i}].dimension 未定义：{f["dimension"]}')
     return errs
 
 
@@ -73,7 +115,13 @@ def collect(run: Path) -> dict:
         deploy = {}
         if deploy_f.is_file():
             deploy = load(deploy_f) or {}
+        _dims = doc.get('dimensions') or []
         per_asset.append({'asset': asset, 'asset_type': doc.get('asset_type'),
+                          'dimensions': {'total': len(_dims),
+                                         'pass': sum(1 for x in _dims if x.get('status') == 'pass'),
+                                         'fail': sum(1 for x in _dims if x.get('status') == 'fail'),
+                                         'na': sum(1 for x in _dims if x.get('status') == 'na'),
+                                         'blocked': sum(1 for x in _dims if x.get('status') == 'blocked')},
                           'usage': str(usage_f.name) if usage_f.is_file() else '',
                           'deployment_status': (deploy or {}).get('status', ''),
                           'status': doc.get('status'), 'cases': cases,

@@ -209,12 +209,17 @@ flowchart LR
     class G1,G2 ai
 ```
 
-子智能体在**独立会话**里只读自己那份合约（`asset_types/<类型>/contract.md` 渲染），做四件事：
+**校验口径按维度**：除 `task`（harbor oracle/nop）外**不规定 validate 的形式**——资产可以没有 `validate/` 目录。
+子智能体按 `assets/validation-dimensions.json` 里的**类型维度表**逐条给结论：P1 必查（缺一条汇总报不合规），
+P2 为建议，**级别写死、不得自创 P0**（P0 只来自机检）。维度表见
+[references/validation-dimensions.md](references/validation-dimensions.md)。
+
+子智能体在**独立会话**里只读自己那份合约（`asset_types/<类型>/contract.md` 渲染，已内联该类型维度表），做四件事：
 
 1. **配置独立运行环境**（只在资产目录或 `agents/<资产>/env/` 内）；
 2. **执行用例**（按 `<资产>/validate/run.json` 契约，或 `run_cases.py --only <资产>`）；
 3. **核验结果** + **部署核验**（model 权重加载+一次推理 / environment 环境+探针 / MCP `initialize`+`tools/list`+最小调用）；
-4. **写 `usage.md`** + **自查误判**（证据是否落实、是否属「明确不判」范围、是否其实是环境问题）。
+4. **按维度逐条给结论**（`dimensions[]`）+ **写 `usage.md`** + **自查误判**（证据是否落实、是否属「明确不判」范围、是否其实是环境问题）。
 
 并发 ≤8；**harbor 与 Sage 必须串行**（抢 docker 端口 / 触发服务端限流）。结果由
 `collect_asset_reports.py` 汇总成 `asset-findings.json`：只计 `confirmed`，`dismissed`（自查排除的误报）单列留档，
@@ -274,7 +279,7 @@ flowchart LR
 
 测试内容如下。
 
-一、脚本自测。`tests/selftest.py` 覆盖全部 26 个可执行脚本（另有 4 个内部模块），共 203 项断言，含正例与负例，全部通过。该套件不依赖真实资产包、不需要网络。断言校验至具体报错字段与提示文案，不以退出码作为唯一依据。
+一、脚本自测。`tests/selftest.py` 覆盖全部 26 个可执行脚本（另有 4 个内部模块），共 207 项断言，含正例与负例，全部通过。该套件不依赖真实资产包、不需要网络。断言校验至具体报错字段与提示文案，不以退出码作为唯一依据。
 
 ```
 python tests/selftest.py

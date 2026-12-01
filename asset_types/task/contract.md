@@ -64,9 +64,14 @@ task.toml / dataset / tests 是否齐备，oracle 与 nop 是否可判定
   "asset_type": "task",
   "status": "completed",
   "blocked_reason": "",
+  "dimensions": [
+    {"id": "d-entry", "level": "P1", "status": "pass", "evidence": "readme.md:12"},
+    {"id": "d-decl", "level": "P1", "status": "fail", "evidence": "payload/d.csv:3",
+     "summary": "一句话说明问题"}
+  ],
   "cases": {"planned": 0, "executed": 0, "passed": 0, "failed": 0, "blocked": 0},
-  "confirmed": [{"level": "P0", "check_id": "", "summary": "", "evidence": "相对路径:行号", "criterion": ""}],
-  "dismissed": [{"level": "P1", "summary": "", "why_false_positive": ""}],
+  "confirmed": [{"level": "P1", "dimension": "d-decl", "summary": "…", "evidence": "…"}],
+  "dismissed": [{"level": "P2", "summary": "…", "why_false_positive": "…"}],
   "usage": "usage.md",
   "deployment": "deployment.json",
   "notes": []

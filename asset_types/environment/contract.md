@@ -64,9 +64,14 @@ Dockerfile / 依赖锁 / 运行时探针的一致性（当前无专项静态检�
   "asset_type": "environment",
   "status": "completed",
   "blocked_reason": "",
+  "dimensions": [
+    {"id": "d-entry", "level": "P1", "status": "pass", "evidence": "readme.md:12"},
+    {"id": "env-build", "level": "P1", "status": "fail", "evidence": "payload/d.csv:3",
+     "summary": "一句话说明问题"}
+  ],
   "cases": {"planned": 0, "executed": 0, "passed": 0, "failed": 0, "blocked": 0},
-  "confirmed": [{"level": "P0", "check_id": "", "summary": "", "evidence": "相对路径:行号", "criterion": ""}],
-  "dismissed": [{"level": "P1", "summary": "", "why_false_positive": ""}],
+  "confirmed": [{"level": "P1", "dimension": "env-build", "summary": "…", "evidence": "…"}],
+  "dismissed": [{"level": "P2", "summary": "…", "why_false_positive": "…"}],
   "usage": "usage.md",
   "deployment": "deployment.json",
   "notes": []

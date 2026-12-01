@@ -35,8 +35,41 @@ def asset_type_of(asset_dir: Path) -> str:
         return ''
 
 
-def render(contract: Path, *, asset: str, asset_dir: Path, package: Path, run: Path) -> str:
+DIM_FILE = SKILL_DIR / 'assets' / 'validation-dimensions.json'
+
+
+def dimensions_block(asset_type: str) -> str:
+    """把该类型的校验维度渲染成 markdown 表，直接嵌进合约。"""
+    try:
+        spec = json.loads(DIM_FILE.read_text(encoding='utf-8'))
+    except Exception:                                     # noqa: BLE001
+        return ''
+    if asset_type == 'task':
+        return ('\n## 校验维度\n\n本类型走 harbor 固定规范（oracle=1 且 nop=0，全量不抽样），'
+                '由 `harbor_run.py` 执行，不套用维度表。\n')
+    rows = (spec.get('common') or []) + (spec.get('by_type', {}).get(asset_type) or [])
+    if not rows:
+        return ''
+    lines = ['', '## 校验维度（必须逐条给出结论，级别不得改动）', '',
+             '| 维度 id | 级别 | 名称 | 查什么 |', '|---|---|---|---|']
+    for d in rows:
+        lines.append(f"| `{d.get('id')}` | **{d.get('level')}** | {d.get('name')} | {d.get('check')} |")
+    p1 = [d['id'] for d in rows if d.get('level') == 'P1']
+    lines += ['', f'**P1 维度必须全部出现**（缺一条 `collect_asset_reports.py` 会报不合规）：'
+                  f'`{"`, `".join(p1)}`。',
+              'P2 维度也请给出结论；查不了写 `na` 并说明理由。',
+              '**不得自创 P0**：P0 只来自机检（`probe_package --evaluate`）。', '']
+    return '\n'.join(lines)
+
+
+def render(contract: Path, *, asset: str, asset_dir: Path, package: Path, run: Path,
+           asset_type: str = '') -> str:
     text = contract.read_text(encoding='utf-8')
+    dims = dimensions_block(asset_type)
+    if dims:
+        # 插到「输出」小节之前，作为必读内容
+        marker = '\n## 输出'
+        text = (text.replace(marker, dims + marker, 1) if marker in text else text + dims)
     values = {
         '{asset}': asset,
         '{asset_dir}': str(asset_dir),
@@ -61,7 +94,8 @@ def dispatch(run: Path, package: Path, asset: str) -> tuple[int, dict]:
     out_dir = run / 'agents' / asset
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / 'artifacts').mkdir(exist_ok=True)
-    text = render(contract, asset=asset, asset_dir=asset_dir, package=package, run=run)
+    text = render(contract, asset=asset, asset_dir=asset_dir, package=package, run=run,
+                  asset_type=atype)
     (out_dir / 'contract.md').write_text(text, encoding='utf-8')
     task = {'tool': 'dispatch_asset.py', 'asset': asset, 'asset_type': atype,
             'package': str(package), 'run': str(run),

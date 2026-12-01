@@ -111,15 +111,18 @@ python scripts/probe_package.py --package <包根> --evaluate --json-out <run>/p
 
 1. `dispatch_asset.py --all` 按资产类型从 `asset_types/<类型>/contract.md` 生成
    `<run>/agents/<资产>/contract.md`；
-2. 每个资产派**一个全新子智能体**（独立会话），只读自己那份合约：
+2. **校验口径按维度**（`assets/validation-dimensions.json` + `references/validation-dimensions.md`）：
+   除 `task`（harbor oracle/nop）外，**不规定 validate 的形式**；子智能体按该类型的维度逐条给结论
+   （P1 必查、P2 建议，级别写死，不得自创 P0）；
+3. 每个资产派**一个全新子智能体**（独立会话），只读自己那份合约：
    配置独立环境 → 执行用例（`run_cases.py` 或资产自带 `validate/run.json`）→ 核验结果 →
    **部署核验**（model 权重+推理 / environment 环境+探针 / MCP initialize+tools/list+最小调用）→
    **写 `usage.md`** → **自查误判**；
-3. **harbor 与 Sage 必须串行**；其余资产可并发（建议 ≤8）；
+4. **harbor 与 Sage 必须串行**；其余资产可并发（建议 ≤8）；
    Sage 配置缺失时子智能体上抛，由主智能体向用户索取 `SAGE_BASE_URL`/`SAGE_API_KEY`；
-4. 每个子智能体写 `agents/<资产>/findings.json`（`confirmed` / `dismissed` / `blocked`）
+5. 每个子智能体写 `agents/<资产>/findings.json`（`confirmed` / `dismissed` / `blocked`）
    + `usage.md` + `deployment.json`；
-5. `collect_asset_reports.py --run <run>` 汇总：只计 `confirmed`、`dismissed` 留档、
+6. `collect_asset_reports.py --run <run>` 汇总：只计 `confirmed`、`dismissed` 留档、
    合并 `usage.md`；完成态缺 `usage.md` 或结构不合规直接报错。
 
 ### 阶段三：汇总复核

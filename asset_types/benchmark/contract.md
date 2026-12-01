@@ -64,9 +64,14 @@ metrics / submission / 组合引用（当前无专项静态检查）
   "asset_type": "benchmark",
   "status": "completed",
   "blocked_reason": "",
+  "dimensions": [
+    {"id": "d-entry", "level": "P1", "status": "pass", "evidence": "readme.md:12"},
+    {"id": "bench-run", "level": "P1", "status": "fail", "evidence": "payload/d.csv:3",
+     "summary": "一句话说明问题"}
+  ],
   "cases": {"planned": 0, "executed": 0, "passed": 0, "failed": 0, "blocked": 0},
-  "confirmed": [{"level": "P0", "check_id": "", "summary": "", "evidence": "相对路径:行号", "criterion": ""}],
-  "dismissed": [{"level": "P1", "summary": "", "why_false_positive": ""}],
+  "confirmed": [{"level": "P1", "dimension": "bench-run", "summary": "…", "evidence": "…"}],
+  "dismissed": [{"level": "P2", "summary": "…", "why_false_positive": "…"}],
   "usage": "usage.md",
   "deployment": "deployment.json",
   "notes": []
