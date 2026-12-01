@@ -324,23 +324,13 @@ def t3_coverage(tmp: Path) -> None:
         (d / "validation-report.md").write_text("# r\n\n## 5. 判定\n", encoding="utf-8")
         return d
 
+    # 旧 --cases 模式已随 case-minimums 下线：应明确报错并提示改用维度口径
     d = make(1, 1)
     proc = run([str(SCRIPTS / "check_coverage.py"), "--cases", str(d / "cases.json"),
-                "--inventory", str(d / "inventory.json"), "--run-dir", str(d),
-                "--report", str(d / "validation-report.md")], case)
-    cov = json.loads((d / "coverage.json").read_text(encoding="utf-8")) if (d / "coverage.json").exists() else {}
-    record("负例：tool 只有 1 组用例（下限 3）→ 判覆盖不足且退出码 1",
-           proc.returncode == 1 and cov.get("verdict") == "insufficient",
-           f"rc={proc.returncode} verdict={cov.get('verdict')}")
-
-    d = make(4, 3)
-    proc = run([str(SCRIPTS / "check_coverage.py"), "--cases", str(d / "cases.json"),
-                "--inventory", str(d / "inventory.json"), "--run-dir", str(d),
-                "--report", str(d / "validation-report.md")], case)
-    cov = json.loads((d / "coverage.json").read_text(encoding="utf-8")) if (d / "coverage.json").exists() else {}
-    record("正例：tool 4 组、执行 3 组 → 覆盖充足、退出码 0",
-           proc.returncode == 0 and cov.get("verdict") == "sufficient",
-           f"rc={proc.returncode} verdict={cov.get('verdict')}")
+                "--inventory", str(d / "inventory.json"), "--run-dir", str(d)], case)
+    record("负例：旧 --cases 模式已下线 → 明确报错并指向 --asset-findings",
+           proc.returncode == 2 and "case-minimums.json 已移除" in (proc.stderr or ""),
+           f"rc={proc.returncode}")
 
 
 # --------------------------------------------------------------------------- T4 副本自检
@@ -1846,12 +1836,6 @@ def t19_harbor(tmp: Path) -> None:
            proc.returncode == 3 and rep["verdict"] == "blocked" and len(rep["blocked_tasks"]) == 1
            and blocked_reasons <= {"blocked_docker", "blocked_missing_harbor"},
            f"rc={proc.returncode} verdict={rep['verdict']} blocked={blocked_reasons}")
-
-    # ---- case-minimums：task 全量 + 负例要求
-    mins = json.loads((SKILL / "assets" / "case-minimums.json").read_text(encoding="utf-8"))
-    record("正例：case-minimums 给 task 规定 nop 负例（negative_expected=1）",
-           (mins["require_kinds"].get("task") or {}).get("negative_expected") == 1
-           and "全量" in mins["by_type"]["task"]["why"], f"task={mins['by_type']['task']}")
 
     # ---- audit-checks：harbor 检查项已入清单且级别正确
     ac = json.loads((SKILL / "assets" / "audit-checks.json").read_text(encoding="utf-8"))

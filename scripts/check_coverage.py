@@ -132,7 +132,12 @@ def main(argv=None) -> int:
         print('cases.json 结构不认识（期望 {"cases":[...]} 或数组）', file=sys.stderr)
         return 2
 
-    minimums = load(DEFAULT_MIN)
+    try:
+        minimums = load(DEFAULT_MIN)
+    except Exception:                                   # noqa: BLE001
+        print('旧版覆盖下限 assets/case-minimums.json 已移除；请改用 --asset-findings（维度口径）',
+              file=sys.stderr)
+        return 2
     by_type = dict(minimums.get('by_type') or {})
     require = minimums.get('require_kinds') or {}
     default_min = minimums.get('default') or {}

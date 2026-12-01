@@ -89,7 +89,10 @@ skill 是给 agent 用的，验收必须在 agent 上做：让 agent 使用该 s
 - Sage A1.5 附加测试**沿用同一 harness**（只换后端模型）；这是流程规则，不需要在文档里单列一节。
 - 文件名固定 `validate/readme.md`；`test-spec.md` / `test-spec.json` 已废弃。机检：`scripts/check_skill_spec.py --package <包根> --check`。
 
-## 收集用例
+## 收集用例（`cases.json` 为可选格式）
+
+> 验证形式不强制：资产可以用任意方式验证。**若资产自带 `validate/cases.json`**（或核验时自行整理一份），
+> 本节协议适用；没有也不影响判定——按 `assets/validation-dimensions.json` 的维度给结论即可。
 
 先收集交付包的全部给定用例，保留原始输入、预期输出和出处。每个资产建立 case_ids；无给定用例时标记 `no_provided_case`，可补建 smoke case 验证可调用性，明确来源为新增，科学真值缺失时仍为未验证。多个资产共享端到端case时记录各自检查点，不能把工作流通过直接套用到所有依赖资产。
 
@@ -122,22 +125,22 @@ cases.json 每例包含 case_id、asset_id/version、entrypoint、input、expect
 - 预期错误：检查错误码/约定消息、success/isError 和必要退出码；不要求动态 stderr 完全一致。超时、缺依赖、连不上服务属于执行失败，不是正确输入拒绝。
 - 科学流程：检查物理条件、权重、收敛性、适用范围、单位及关键派生关系。不能仅凭最终数字接近跳过流程错误。
 
-## 覆盖下限（写报告前必须过）
+## 覆盖门禁（写报告前必须过）
 
-`assets/case-minimums.json` 规定每类资产的用例下限与必需种类（如 tool ≥3 组且至少 1 组预期错误；data ≥3 组；model ≥2 组且至少 1 组边界/错误输入）。写报告前运行：
+覆盖度按**维度**核对，不按用例数：
 
 ```
-python scripts/check_coverage.py --cases <run>/cases.json --inventory <run>/inventory.json \
-    --run-dir <run> --report <run>/validation-report.md
+python scripts/check_coverage.py --asset-findings <run>/asset-findings.json
 ```
 
-外部资产引用（若资产目录下有 `external_assets.json`）在登记阶段由 `scripts/external_refs.py` 校验，其结果写入清单「资产关联」列；用例执行阶段据此确认被引用资产是否真的可达，不可达时按 `required` 决定是否阻断。
+它读 `assets/validation-dimensions.json`，逐个资产核对**该类型的 P1 维度是否都给全了结论**
+（通用 4 条 P1 + 类型专有 P1）。任何资产缺 P1 维度、或一条维度都没有 → 打印「维度覆盖不足」
+并以非 0 退出（`--no-gate` 可只出报告不拦截），结果写 `coverage.json`。
 
-脚本按 `asset_id` 的类型段统计 planned/executed/passed/skipped，与下限比较，把覆盖度小节注入报告（`<!-- coverage:begin -->` 标记块，重复运行原地替换），并写 `coverage.json`。任何类型低于下限或包内有该类型资产却没有用例时：报告必须写「覆盖不足」，**不得宣称闭环完成**；脚本以非 0 退出（`--no-gate` 可只出报告不拦截）。
+维度为 `na`/`blocked` 必须有理由，否则同样报不合规（`collect_asset_reports.py` 会拦）。
+报告不得在覆盖不足时宣称闭环完成。
 
-缺真值标 not_evaluated；未执行标 skipped/blocked；预期错误满足协议可 pass。分母保留全部计划 case，分别给出 planned/executed/pass/fail/blocked/skipped/not_evaluated；通过率明确分母，零分母写不适用。
-
-## 报告与登记表的关系
+## 报告与登记表的关系## 报告与登记表的关系
 
 `validation-report.md` 是唯一验收结论来源；登记表的「评价指标|验收条件」「质量说明」只能转述报告与 `comparison.json` 的内容，并注明通过率分母与未执行范围。表格不构成验收结论。
 
@@ -253,12 +256,12 @@ python scripts/prune_evidence.py --run <asset-runs>/<run_id>
 
 harbor 任务包（含 `task.toml` / `dataset.toml`）不套用通用用例协议：
 
-* **一个 task = 一条用例**，用例名取 `[task].name`；用例内容是**两条 trial**：`-a oracle`（期望 reward=1）与 `-a nop`（期望 reward=0）。
+* **一个 task = 一条判定**，用例名取 `[task].name`；用例内容是**两条 trial**：`-a oracle`（期望 reward=1）与 `-a nop`（期望 reward=0）。
   两条都符合 → `pass`；任一不符 → `fail`（**P0 `P0-HARB-RUN`**，附两个 reward 与证据路径）
 * **全量执行**：dataset 里每个任务都跑，不许抽样；通过率分母 = 包内任务总数。跑不了的任务记 `blocked` 并写明原因，
   **不计入分母且在报告显式列出**——blocked 既不是 na（检查适用，是环境干不了），也不是 fail（没有证据判资产有罪）
 * **comparison.json**：每任务一行 `oracle_reward` / `nop_reward` / 判定 / 耗时 / 镜像 digest；reward 只从 job 输出解析
-* **覆盖度**：按 `case-minimums.json` 的 task 行（每任务含 nop 负例，`negative_expected=1` 天然满足）；低于「任务全数执行」即写「覆盖不足」
+* **覆盖度**：task 走全量执行（每个 task 一条，nop 天然是负例）；未全量执行即写「覆盖不足」
 * **Sage 不适用**：oracle/nop 是确定性伪 agent，不依赖模型；verifier 内部用 LLM 打分只在 P2 提示 reward 可能非确定
 
 ## 绝对路径与软链（P0-COMPLETE）

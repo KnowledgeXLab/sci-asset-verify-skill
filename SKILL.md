@@ -133,16 +133,6 @@ python scripts/probe_package.py --package <包根> --evaluate --json-out <run>/p
 → 登记填表（`asset_ids` / `external_refs` / `build_list` / `check_list`）→ 报告门禁
 → `prune_evidence` → `stamp_report` → `work_copy clean --verify`（复核原包未被改动）。
 
-### 旧版说明：开跑前两道门
-
-1. **版本检查**：`update_skill.py` 查远端 tag。有新版但装法/权限不支持自动更新 → 直接终止，
-   要求「手动更新 skill 后重试」（`--ignore-update` 可强行继续）。
-2. **预审**：`preflight.py` 校验环境（Python、可用 harness、docker/harbor、Sage 配置）与包格式
-   （包根不得有 asset.json、子目录必须是资产、必需字段、asset_type 八类、asset_id 四段式（项目编号/命名空间/类型/名称）、包络校验）。
-   任一阻断即终止并打印问题清单，**不建批次、不起 agent**（`--skip-preflight` 可绕过误报）。
-
-报告落盘：`<run>/skill-update.json`、`<run>/preflight-report.json`。
-
 ## 1. 确定范围、阅读并建立使用说明
 
 以用户指定的原始资产目录为资产根目录，按 [references/local-assets.md](references/local-assets.md) 发现资产与入口。所有路径、服务和版本均从当前资产包读取。
@@ -257,17 +247,10 @@ python scripts/run_skill_agent.py --skill <副本>/<资产目录> --out-dir <run
 python scripts/run_skill_agent.py --list-harnesses     # 看预设与"本机装了哪些"
 ```
 
-**harness 选择**（适配器在 `scripts/harnesses/`，一个 harness 一个文件，内置 dsh / codex / claude / opencode / cursor / kimi / qwen / zcode（注意 zcode 用 `zcode-cli`，`zcode` 是桌面 GUI）：
-
-1. 首选 `validate/readme.md` 建议的 harness（按名字/显示名匹配预设，要有本机可执行文件）；
-2. 建议的没装 → 按预设顺序挑一个**已安装**的，证据里写明「建议 X、实际用 Y、为什么」；
-3. 一个都没装 → 报错并让你就地固化：`--harness-cmd "<本地命令模板，用 {prompt} 占位>"`；
-4. 适配器之外的 harness 先就地分析：`--show-help <名字>` 或直接跑 `<bin> --help`，确认一次性调用的子命令与自动化开关，
-   再用 `--harness-cmd` 固化（**用户环境千变万化，适配器只是加速，不是限制**）；
-5. 每个适配器带 `priority`（1=整包跑通、2=最小包跑通、3=可调用但不稳定、4=仅登记/未鉴权），
-   `--harness auto` 按 `(priority, order)` 选，且**跳过 `verified=blocked` 的**（如未鉴权的 cursor）；
-6. 新增 harness = 在 `scripts/harnesses/` 加一个文件（`HarnessAdapter` 实例）并在 `__init__.py` 追加一行，
-   **不要**改调用方逻辑；桌面应用等确实没有 headless CLI 的，标 `headless=False` 并写清原因（ZCode 有 `zcode-cli --prompt`，故按 CLI 支持）。
+**harness 选择**：适配器在 `scripts/harnesses/`（一个 harness 一个文件，带 `priority` 与 `verified`）。
+`--harness auto` 按 `(priority, order)` 选并跳过 `verified=blocked` 的；`--harness <名字>` 指定；
+没有合适适配器时用 `--harness-cmd "<命令模板，{prompt} 占位>"` 就地固化。
+新增 harness = 加一个文件 + 在 `__init__.py` 追加一行，调用方不改。
 
 **provider / 模型**：默认**用 harness 自己配置的默认 provider 与模型**，脚本不覆盖。
 **Sage 测试**：沿用同一 harness，只换后端 —— `--backend sage` 时从 `SAGE_BASE_URL`/`SAGE_API_KEY`
@@ -354,9 +337,9 @@ python scripts/harbor_run.py --package <工作副本根> --run-dir <run> [--task
 
 没有 MCP 仅有函数描述或 CLI 时，记录"无 MCP 端点，采用 CLI/库直连验证"，并保留最小业务调用（含一次预期失败调用）的请求、响应与退出码。
 
-## 4. 跑给定 case
+## 4. 执行验证（形式不限；有 cases.json 时按其协议）
 
-运行前读取 [references/validation.md](references/validation.md)，按其中的用例规范生成 `cases.json` 并固定比较协议；runner 在副本中跑，`actual/`、`responses/`、日志与报告写回原始包 run 目录。在输出 Excel 的“用例明细”按一 case 一行填写，用“资产名称（版本）”关联资产明细（对外清单没有资产编号列，内部编号如存在则放在 asset-row-map.json）；多个 case 不重复新增资产行。优先使用包内 runner/verifier；先检查其覆盖范围、默认输出目录、环境和是否会覆盖基准，必要时在副本中运行。平台 Agent 用例按给定 prompt 和工具链运行；直接 Python 推理只能证明本地入口，不能替代 MCP/Agent 接入验收。
+运行前读取 [references/validation.md](references/validation.md)。验证形式不限（见 `assets/validation-dimensions.json` 的维度）；runner 在副本中跑，`actual/`、`responses/`、日志与报告写回原始包 run 目录。在输出 Excel 的“用例明细”按一 case 一行填写，用“资产名称（版本）”关联资产明细（对外清单没有资产编号列，内部编号如存在则放在 asset-row-map.json）；多个 case 不重复新增资产行。优先使用包内 runner/verifier；先检查其覆盖范围、默认输出目录、环境和是否会覆盖基准，必要时在副本中运行。平台 Agent 用例按给定 prompt 和工具链运行；直接 Python 推理只能证明本地入口，不能替代 MCP/Agent 接入验收。
 
 每个 case 保存原始输入、实际输出、stdout/stderr、退出码、时间、模型/服务版本；每次工具调用立即保存 `sequence/service/tool/arguments/response`，包括失败、重试和轮询。脱敏认证数据，科学响应保留完整。以本次结果填充 `actual/` 和 `responses/`，不得复制历史 expected_output 作为新输出。
 
@@ -393,7 +376,10 @@ python scripts/probe_package.py --package <包根> --run-dir <本次 run 目录>
 少了就判不出 `P0-SAGE`（需要 Sage 却没跑通会被漏判）。报告里的每条 P0/P1 都要能在这份 JSON 里找到对应
 `check_id`，覆盖表的 `na` 理由也照抄进去。
 
-按固定协议输出逐字段 `comparison.json` 以及中文 `validation-report.md`，格式见验证参考。写报告前先跑覆盖度门禁：`python scripts/check_coverage.py --cases cases.json --inventory inventory.json --run-dir . --report validation-report.md`，它按 `assets/case-minimums.json` 的每类型下限核对用例数，把覆盖度小节注入报告并写 `coverage.json`；任何类型低于下限（或包内有该类型资产却没有用例）时报告必须写「覆盖不足」，不得宣称闭环完成。报告只写本次运行结果与 expected output 的对比和判定，保持简短；**问题清单固定分三级：P0 阻断（不可计为有效交付）、P1 重要（规范强制要求不符）、P2 建议（可改进）**，每条带编号（P0-1…）、**归属**与证据——归属必须写明「属于哪个（哪些）资产目录名」，包级问题（如包结构）写「包级」；没有归属的问题清单不可接受（`check_report.py` 会告警）。某一级为空写「无」，三级全空时写「未发现问题」；`asset_id` 类问题的整改要求要照抄完整格式规范（`sciasset://{project-id}/{namespace}/{asset-type}/{slug}`，project-id 为项目编号（见项目任务书首页）、namespace 自拟、asset-type 为资产类型、slug 为资产名称）；写 md 时表格单元格内的竖线必须转义成 `\|`（反引号里的也要转义，如 `--vcf <a.vcf\|a.vcf.gz>`、`任务\|操作标签`），裸 `|` 会把表格切错列；写完后跑 `python scripts/check_report.py --report validation-report.md` 自查，缺分级或表格竖线不一致会直接报错；模型只做推理并与 expected output 比较，不与训练日志比较，不写资产登记、部署、哈希等内容。没有 expected output 或阈值时给出差值与“未判定”，不宣称通过。
+按固定协议写中文 `validation-report.md`（格式见 [references/validation.md](references/validation.md)）。写报告前先跑维度覆盖门禁：
+`python scripts/check_coverage.py --asset-findings <run>/asset-findings.json`，它核对每个资产的 P1 维度是否都给全，缺则报「覆盖不足」并以非 0 退出。
+
+报告格式（front matter、问题清单三级、归属要求、表格竖线转义）与判定口径见 [references/validation.md](references/validation.md)，写完跑 `check_report.py` 自查。
 
 根据验证报告中的结果回填 Excel 的“评价指标∣验收条件”和“质量说明”；验收条件先概括本次跑的是哪几类用例、各自检查什么，再写通过数量和阈值（通过率必须注明分母与范围，未执行项不计入分母且显式标注），不能只写“N/N 通过”。对外清单没有“校验”“资产校验报告”列：结论并入“质量说明”，报告路径写入 field-evidence.json；若用户另用内部清单，按该表模板的规定处理。回填后重新打开工作簿检查。只有所有必需分支完成且证据存在时宣称闭环完成。有阻塞仍生成报告，写明哪些 case 未完成对比及原因。最终提供使用说明、登记表、部署信息、原始记录、比较数据和验证报告路径。
 
