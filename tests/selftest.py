@@ -2388,9 +2388,11 @@ def t20_verify_entry(tmp: Path) -> None:
                     ("data", "tool", "model", "skill", "environment", "trajectory", "benchmark", "task"))
     _p1_counts = {t: sum(1 for d in (_dim["common"] + _dim["by_type"][t]) if d["level"] == "P1")
                   for t in _dim["by_type"] if t != "task_note"}
-    record("正例：validation-dimensions 覆盖 8 类，非 task 类型 P1 维度数在 3~10 之间",
-           _types_ok and all(3 <= v <= 10 for k, v in _p1_counts.items() if k != "task"),
-           f"p1={_p1_counts}")
+    _task_dims = [d["id"] for d in _dim["by_type"]["task"]]
+    record("正例：validation-dimensions 覆盖 8 类且每类 P1 维度 3~10（含 task 的 3 条语义层维度）",
+           _types_ok and all(3 <= v <= 10 for v in _p1_counts.values())
+           and _task_dims == ["task-instruction", "task-verifier", "task-env"],
+           f"p1={_p1_counts} task={_task_dims}")
 
     # collect：缺 P1 维度 → 报不合规
     _dr = tmp / "t20-dims" / "run-z"; (_dr / "agents" / "d1").mkdir(parents=True)

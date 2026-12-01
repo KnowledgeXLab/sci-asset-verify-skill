@@ -44,18 +44,21 @@ def dimensions_block(asset_type: str) -> str:
         spec = json.loads(DIM_FILE.read_text(encoding='utf-8'))
     except Exception:                                     # noqa: BLE001
         return ''
+    task_note = ''
     if asset_type == 'task':
-        return ('\n## 校验维度\n\n本类型走 harbor 固定规范（oracle=1 且 nop=0，全量不抽样），'
-                '由 `harbor_run.py` 执行，不套用维度表。\n')
+        task_note = ('\n> **task 类型额外要求**：结构、oracle/nop、lint 由 `harbor_run.py` + 固定检查项'
+                     '（`P0-HARB-STRUCT` / `P0-HARB-RUN` / `P1-HARB-*`）机器判定；'
+                     '本节维度是机器判不了的语义层（指令是否可执行、verifier 是否真能区分、环境能否建起），'
+                     '由你按维度表给结论，不得代替机器判定 oracle/nop。\n')
     rows = (spec.get('common') or []) + (spec.get('by_type', {}).get(asset_type) or [])
     if not rows:
-        return ''
+        return task_note
     lines = ['', '## 校验维度（必须逐条给出结论，级别不得改动）', '',
              '| 维度 id | 级别 | 名称 | 查什么 |', '|---|---|---|---|']
     for d in rows:
         lines.append(f"| `{d.get('id')}` | **{d.get('level')}** | {d.get('name')} | {d.get('check')} |")
     p1 = [d['id'] for d in rows if d.get('level') == 'P1']
-    lines += ['', f'**P1 维度必须全部出现**（缺一条 `collect_asset_reports.py` 会报不合规）：'
+    lines += ['', task_note, f'**P1 维度必须全部出现**（缺一条 `collect_asset_reports.py` 会报不合规）：'
                   f'`{"`, `".join(p1)}`。',
               'P2 维度也请给出结论；查不了写 `na` 并说明理由。',
               '**不得自创 P0**：P0 只来自机检（`probe_package --evaluate`）。', '']

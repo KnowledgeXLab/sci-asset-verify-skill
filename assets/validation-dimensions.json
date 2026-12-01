@@ -1,61 +1,260 @@
 {
   "schema_version": "1.0.0",
   "description": "按资产类型的校验维度。agent 按维度自主验证（形式不约束），维度级别写死：P1 必查且计入结论，P2 为建议。",
-  "rule": "collect_asset_reports 校验：每个 P1 维度必须在 dimensions[] 中出现；confirmed[] 的 level 必须等于对应维度 level；na/blocked 必须写理由。",
+  "rule": "collect_asset_reports 校验：每个 P1 维度必须在 dimensions[] 中出现；confirmed[] 的 level 必须等于对应维度 level；na/blocked 必须写理由。task 类型的专项维度只有 3 条（其余由 harbor oracle/nop 与固定检查项覆盖），通用 5 条维度同样适用。",
   "common": [
-    {"id": "d-entry",    "level": "P1", "name": "可用入口",           "check": "有可用入口：文档写清怎么用，或自带脚本/命令能跑"},
-    {"id": "d-decl",     "level": "P1", "name": "声明与实体一致",     "check": "asset.json 声明的文件/字段/版本与实际一致"},
-    {"id": "d-run",      "level": "P1", "name": "可执行性",           "check": "按文档示例命令实际跑一次，不报致命错误"},
-    {"id": "d-usage",    "level": "P1", "name": "使用说明完整",       "check": "用途/输入/输出/环境/入口/限制六项写清"},
-    {"id": "d-doc-ref",  "level": "P2", "name": "文档引用可信",       "check": "文档提到的包内路径/命令真实存在"}
+    {
+      "id": "d-entry",
+      "level": "P1",
+      "name": "可用入口",
+      "check": "有可用入口：文档写清怎么用，或自带脚本/命令能跑"
+    },
+    {
+      "id": "d-decl",
+      "level": "P1",
+      "name": "声明与实体一致",
+      "check": "asset.json 声明的文件/字段/版本与实际一致"
+    },
+    {
+      "id": "d-run",
+      "level": "P1",
+      "name": "可执行性",
+      "check": "按文档示例命令实际跑一次，不报致命错误"
+    },
+    {
+      "id": "d-usage",
+      "level": "P1",
+      "name": "使用说明完整",
+      "check": "用途/输入/输出/环境/入口/限制六项写清"
+    },
+    {
+      "id": "d-doc-ref",
+      "level": "P2",
+      "name": "文档引用可信",
+      "check": "文档提到的包内路径/命令真实存在"
+    }
   ],
   "by_type": {
     "data": [
-      {"id": "data-integrity",         "level": "P1", "name": "实体与摘要",     "check": "每个 artifacts[].uri 存在，sha256/size_bytes 一致"},
-      {"id": "data-structure",         "level": "P1", "name": "结构与声明一致", "check": "表格行数/列名/类型；栅格尺寸/波段/dtype；其他可解码"},
-      {"id": "data-spec-consistency",  "level": "P1", "name": "数据规范自洽",   "check": "spec.metadata 声明的条目与实际文件对得上"},
-      {"id": "data-domain",            "level": "P2", "name": "领域规则",       "check": "取值域/单位/缺失值/空间参考与声明一致"},
-      {"id": "data-scientific",        "level": "P2", "name": "科学合理性",     "check": "数值量级/量纲/时间连续性等需领域判断"}
+      {
+        "id": "data-integrity",
+        "level": "P1",
+        "name": "实体与摘要",
+        "check": "每个 artifacts[].uri 存在，sha256/size_bytes 一致"
+      },
+      {
+        "id": "data-structure",
+        "level": "P1",
+        "name": "结构与声明一致",
+        "check": "表格行数/列名/类型；栅格尺寸/波段/dtype；其他可解码"
+      },
+      {
+        "id": "data-spec-consistency",
+        "level": "P1",
+        "name": "数据规范自洽",
+        "check": "spec.metadata 声明的条目与实际文件对得上"
+      },
+      {
+        "id": "data-domain",
+        "level": "P2",
+        "name": "领域规则",
+        "check": "取值域/单位/缺失值/空间参考与声明一致"
+      },
+      {
+        "id": "data-scientific",
+        "level": "P2",
+        "name": "科学合理性",
+        "check": "数值量级/量纲/时间连续性等需领域判断"
+      }
     ],
     "tool": [
-      {"id": "tool-invoke",   "level": "P1", "name": "合法调用",       "check": "按文档做一次合法调用，返回结构符合声明"},
-      {"id": "tool-error",    "level": "P1", "name": "错误语义",       "check": "非法输入得到声明过的错误码/消息/退出码"},
-      {"id": "tool-contract", "level": "P1", "name": "接口一致",       "check": "声明的接口类型/参数/返回值与实现一致"},
-      {"id": "tool-mcp",      "level": "P1", "name": "MCP 可用",       "check": "声明 MCP 时：注册 + initialize + tools/list + 最小业务调用"},
-      {"id": "tool-edge",     "level": "P2", "name": "边界行为",       "check": "空输入/极值/大批量/并发行为合理"}
+      {
+        "id": "tool-invoke",
+        "level": "P1",
+        "name": "合法调用",
+        "check": "按文档做一次合法调用，返回结构符合声明"
+      },
+      {
+        "id": "tool-error",
+        "level": "P1",
+        "name": "错误语义",
+        "check": "非法输入得到声明过的错误码/消息/退出码"
+      },
+      {
+        "id": "tool-contract",
+        "level": "P1",
+        "name": "接口一致",
+        "check": "声明的接口类型/参数/返回值与实现一致"
+      },
+      {
+        "id": "tool-mcp",
+        "level": "P1",
+        "name": "MCP 可用",
+        "check": "声明 MCP 时：注册 + initialize + tools/list + 最小业务调用"
+      },
+      {
+        "id": "tool-edge",
+        "level": "P2",
+        "name": "边界行为",
+        "check": "空输入/极值/大批量/并发行为合理"
+      }
     ],
     "model": [
-      {"id": "model-load",        "level": "P1", "name": "可加载",     "check": "权重/预处理/词表可加载，架构与声明一致"},
-      {"id": "model-infer",       "level": "P1", "name": "可推理",     "check": "给定输入能推理，输出形状/字段符合声明"},
-      {"id": "model-error",       "level": "P1", "name": "错误输入",   "check": "错误输入得到预期错误，不崩溃"},
-      {"id": "model-determinism", "level": "P2", "name": "确定性",     "check": "同输入两次输出一致，或声明随机性并给分布证据"},
-      {"id": "model-quality",     "level": "P2", "name": "精度达标",   "check": "精度/指标是否达到声明阈值"}
+      {
+        "id": "model-load",
+        "level": "P1",
+        "name": "可加载",
+        "check": "权重/预处理/词表可加载，架构与声明一致"
+      },
+      {
+        "id": "model-infer",
+        "level": "P1",
+        "name": "可推理",
+        "check": "给定输入能推理，输出形状/字段符合声明"
+      },
+      {
+        "id": "model-error",
+        "level": "P1",
+        "name": "错误输入",
+        "check": "错误输入得到预期错误，不崩溃"
+      },
+      {
+        "id": "model-determinism",
+        "level": "P2",
+        "name": "确定性",
+        "check": "同输入两次输出一致，或声明随机性并给分布证据"
+      },
+      {
+        "id": "model-quality",
+        "level": "P2",
+        "name": "精度达标",
+        "check": "精度/指标是否达到声明阈值"
+      }
     ],
     "skill": [
-      {"id": "skill-e2e",       "level": "P1", "name": "端到端",       "check": "按 validate/readme.md 的测试任务跑通，产物齐备"},
-      {"id": "skill-gate",      "level": "P1", "name": "通过门槛",     "check": "readme 声明的门槛指标达成"},
-      {"id": "skill-usage-doc", "level": "P1", "name": "可独立复现",   "check": "说明文档能让另一个 agent 独立完成任务"},
-      {"id": "skill-robust",    "level": "P2", "name": "健壮性",       "check": "缺输入/错输入时给出可理解提示"}
+      {
+        "id": "skill-e2e",
+        "level": "P1",
+        "name": "端到端",
+        "check": "按 validate/readme.md 的测试任务跑通，产物齐备"
+      },
+      {
+        "id": "skill-gate",
+        "level": "P1",
+        "name": "通过门槛",
+        "check": "readme 声明的门槛指标达成"
+      },
+      {
+        "id": "skill-usage-doc",
+        "level": "P1",
+        "name": "可独立复现",
+        "check": "说明文档能让另一个 agent 独立完成任务"
+      },
+      {
+        "id": "skill-robust",
+        "level": "P2",
+        "name": "健壮性",
+        "check": "缺输入/错输入时给出可理解提示"
+      }
     ],
     "environment": [
-      {"id": "env-declare", "level": "P1", "name": "四项声明",   "check": "镜像/依赖锁/硬件/网络四项有声明"},
-      {"id": "env-build",   "level": "P1", "name": "可建环境",   "check": "按声明能建起环境，或声明的镜像可拉取且一致"},
-      {"id": "env-probe",   "level": "P1", "name": "探针通过",   "check": "版本/设备/驱动/关键依赖导入全部通过"},
-      {"id": "env-net",     "level": "P2", "name": "网络策略",   "check": "声明的网络/访问策略与实际一致"}
+      {
+        "id": "env-declare",
+        "level": "P1",
+        "name": "四项声明",
+        "check": "镜像/依赖锁/硬件/网络四项有声明"
+      },
+      {
+        "id": "env-build",
+        "level": "P1",
+        "name": "可建环境",
+        "check": "按声明能建起环境，或声明的镜像可拉取且一致"
+      },
+      {
+        "id": "env-probe",
+        "level": "P1",
+        "name": "探针通过",
+        "check": "版本/设备/驱动/关键依赖导入全部通过"
+      },
+      {
+        "id": "env-net",
+        "level": "P2",
+        "name": "网络策略",
+        "check": "声明的网络/访问策略与实际一致"
+      }
     ],
     "trajectory": [
-      {"id": "traj-schema",   "level": "P1", "name": "结构合规",   "check": "ATIF：schema_version/agent/steps>=1"},
-      {"id": "traj-ref",      "level": "P1", "name": "引用一致",   "check": "步骤内引用的 id/文件/工具调用真实存在"},
-      {"id": "traj-artifact", "level": "P2", "name": "产物可追溯", "check": "引用的产物路径存在且与步骤对应"},
-      {"id": "traj-order",    "level": "P2", "name": "顺序正确",   "check": "调用顺序与声明一致"}
+      {
+        "id": "traj-schema",
+        "level": "P1",
+        "name": "结构合规",
+        "check": "ATIF：schema_version/agent/steps>=1"
+      },
+      {
+        "id": "traj-ref",
+        "level": "P1",
+        "name": "引用一致",
+        "check": "步骤内引用的 id/文件/工具调用真实存在"
+      },
+      {
+        "id": "traj-artifact",
+        "level": "P2",
+        "name": "产物可追溯",
+        "check": "引用的产物路径存在且与步骤对应"
+      },
+      {
+        "id": "traj-order",
+        "level": "P2",
+        "name": "顺序正确",
+        "check": "调用顺序与声明一致"
+      }
     ],
     "benchmark": [
-      {"id": "bench-rubric",       "level": "P1", "name": "评分口径", "check": "metrics(含 direction/aggregation)/submission/datasets[].split 齐备"},
-      {"id": "bench-run",          "level": "P1", "name": "可执行",   "check": "评测入口可执行，参考解跑通"},
-      {"id": "bench-discriminate", "level": "P1", "name": "能区分",   "check": "good 得高分、bad 低于阈值"},
-      {"id": "bench-report",       "level": "P2", "name": "报告完整", "check": "结果报告含分项指标与聚合口径"}
+      {
+        "id": "bench-rubric",
+        "level": "P1",
+        "name": "评分口径",
+        "check": "metrics(含 direction/aggregation)/submission/datasets[].split 齐备"
+      },
+      {
+        "id": "bench-run",
+        "level": "P1",
+        "name": "可执行",
+        "check": "评测入口可执行，参考解跑通"
+      },
+      {
+        "id": "bench-discriminate",
+        "level": "P1",
+        "name": "能区分",
+        "check": "good 得高分、bad 低于阈值"
+      },
+      {
+        "id": "bench-report",
+        "level": "P2",
+        "name": "报告完整",
+        "check": "结果报告含分项指标与聚合口径"
+      }
     ],
-    "task": [],
+    "task": [
+      {
+        "id": "task-instruction",
+        "level": "P1",
+        "name": "指令可执行",
+        "check": "instruction.md 写清任务目标、输入与预期产物，能据它独立完成"
+      },
+      {
+        "id": "task-verifier",
+        "level": "P1",
+        "name": "verifier 可判定",
+        "check": "tests/test.sh 有真值且能区分 oracle(1) 与 nop(0)"
+      },
+      {
+        "id": "task-env",
+        "level": "P1",
+        "name": "环境可建",
+        "check": "environment/ 或 [environment].docker_image 能建起可运行环境"
+      }
+    ],
     "task_note": "task 走 harbor 固定规范（oracle=1 且 nop=0，全量不抽样），不套用维度表"
   }
 }

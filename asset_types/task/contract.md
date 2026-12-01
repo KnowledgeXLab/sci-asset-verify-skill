@@ -7,6 +7,13 @@
 - 批次目录：`{run}`（只往这里写结论与日志）
 - 产物目录：`{artifacts}`（被测产物放这里）
 
+## 分工：机器判定 vs 你判定
+
+- **机器判定（不要重做，也不要代替）**：任务结构、`oracle reward=1` / `nop reward=0`、lint
+  —— 由 `harbor_run.py` 与固定检查项完成，结论在 `harbor-run-report.json`。
+- **你判定（语义层）**：`instruction.md` 能不能让人独立完成任务、verifier 是否真有真值且能区分对错、
+  环境是否真能建起来；以及通用维度（可用入口/声明一致/可执行性/使用说明）。
+
 ## 这个类型要做什么
 
 task.toml / dataset / tests 是否齐备，oracle 与 nop 是否可判定

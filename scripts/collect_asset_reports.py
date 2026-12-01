@@ -26,12 +26,10 @@ DIM_FILE = Path(__file__).resolve().parents[1] / 'assets' / 'validation-dimensio
 
 
 def load_dimensions(asset_type: str) -> dict:
-    """返回 {dim_id: {level, name}}——该类型的通用维度 + 专项维度。task 走 harbor，返回空。"""
+    """返回 {dim_id: {level, name}}——该类型的通用维度 + 专项维度（含 task）。"""
     try:
         spec = json.loads(DIM_FILE.read_text(encoding='utf-8'))
     except Exception:                                    # noqa: BLE001
-        return {}
-    if asset_type == 'task':
         return {}
     rows = {}
     for d in (spec.get('common') or []) + (spec.get('by_type', {}).get(asset_type) or []):

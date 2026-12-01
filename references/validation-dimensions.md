@@ -84,9 +84,20 @@
 | `bench-discriminate` | 比较器能区分好坏（good 得高分、bad 低于阈值） | **P1** |
 | `bench-report` | 结果报告含分项指标与聚合口径 | P2 |
 
-### 2.8 task（唯一仍走固定规范的类型）
-沿用 harbor：`oracle reward=1` 且 `nop reward=0`，全量不抽样；结构与 lint 见 `references/validation.md`。
-由 `harbor_run.py` 执行，**不套用本文件的 agent 维度**。
+### 2.8 task
+**机器判定层**（不由 agent 判）：结构 / oracle=1 / nop=0 / lint，见 `references/validation.md`，
+由 `harbor_run.py` + 固定检查项（`P0-HARB-STRUCT`/`P0-HARB-RUN`/`P1-HARB-*`）执行，全量不抽样。
+
+**语义层维度**（agent 判，通用 5 条同样适用）：
+
+| 维度 | 查什么 | 级别 |
+|---|---|---|
+| `d-entry` 等通用 4 条 P1 | 同 §1 | **P1** |
+| `task-instruction` | `instruction.md` 写清目标/输入/预期产物，能据它独立完成 | **P1** |
+| `task-verifier` | `tests/test.sh` 有真值且能区分 oracle(1) 与 nop(0) | **P1** |
+| `task-env` | `environment/` 或 `[environment].docker_image` 能建起可运行环境 | **P1** |
+
+> agent **不得代替机器判定 oracle/nop**：那是 `harbor_run.py` 的结论。agent 只在语义层给结论。
 
 ## 3. 产出格式
 
@@ -122,3 +133,4 @@
 | 日期 | 变更 |
 |---|---|
 | 2026-12-01 | 建立：8 类资产的校验维度表（通用 5 + 专项 4~5 个/类），P1=P1 级、其余 P2；形式不约束 |
+| 2026-12-01 | task 也纳入维度口径：通用 5 条 + 3 条语义层维度（instruction/verifier/env）；oracle-nop 仍归机器判定 |

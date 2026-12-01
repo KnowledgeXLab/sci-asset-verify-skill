@@ -209,7 +209,9 @@ flowchart LR
     class G1,G2 ai
 ```
 
-**校验口径按维度**：除 `task`（harbor oracle/nop）外**不规定 validate 的形式**——资产可以没有 `validate/` 目录。
+**校验口径按维度**：**不规定 validate 的形式**——资产可以没有 `validate/` 目录。
+唯一的例外是 `task`：结构 / `oracle=1` / `nop=0` / lint 仍由 `harbor_run.py` **机器判定**，
+agent 只判它的语义层维度（指令可执行 / verifier 可判定 / 环境可建）。
 子智能体按 `assets/validation-dimensions.json` 里的**类型维度表**逐条给结论：P1 必查（缺一条汇总报不合规），
 P2 为建议，**级别写死、不得自创 P0**（P0 只来自机检）。维度表见
 [references/validation-dimensions.md](references/validation-dimensions.md)。
