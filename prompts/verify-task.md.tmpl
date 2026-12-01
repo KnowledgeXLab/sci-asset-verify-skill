@@ -78,7 +78,7 @@ python3 scripts/dispatch_asset.py --run {run} --package {exec_root} --all
 否则会抢 docker 端口 / 触发服务端限流；其余资产可并行。
 **Sage 配置缺失**：正常情况下预审阶段已拦住（需要 Sage 却没配置 → 核验暂停并向用户索取配置，
 配置后重跑）。若此处仍缺配置，子智能体不得自行判"跳过"，要上抛主智能体向用户索取
-`SAGE_BASE_URL` / `SAGE_API_KEY`（模型名固定 Sage-A1.5，只放环境变量）；用户给不出 → `P0-SAGE`。
+`SAGE_BASE_URL` / `SAGE_API_KEY`（模型名固定 Sage-A1.5，只放环境变量）；用户给不出 → `Sage 结论（P2 建议）`。
 
 ### 2.3 自查误判（子智能体必做，主进程强制检查）
 
@@ -108,7 +108,7 @@ python3 scripts/package/probe.py --package {exec_root} --run-dir {run} --evaluat
     --json-out {run}/probe-report.json
 ```
 
-静态那份（`probe-static.json`）里 `P0-SAGE` / `P0-HARB-RUN` / `P1-HARB-LINT` 必然 `na`；
+静态那份（`probe-static.json`）里 `Sage 结论（P2 建议）` / `P0-HARB-RUN` / `P1-HARB-LINT` 必然 `na`；
 重跑后这三项才是真实结论。若仍 `na`，`na_reason` 必须写明「本包不适用」还是「环境不具备」。
 
 ### 3.2 汇总复核
@@ -160,7 +160,7 @@ python3 scripts/package/work_copy.py clean {package} --run-id {run_name} --verif
 ## 判定口径（不得自行升降级）
 
 - **P0**：包结构、包络合规、资产完整性（含包外/绝对路径）、可执行验证入口与结论、
-  凭据/明文密钥（`P0-SECRET`）、Sage 未跑通（`P0-SAGE`）、harbor 必需文件与 oracle/nop（`P0-HARB-STRUCT`/`P0-HARB-RUN`）
+  凭据/明文密钥（`P0-SECRET`）、Sage 未跑通（`Sage 结论（P2 建议）`）、harbor 必需文件与 oracle/nop（`P0-HARB-STRUCT`/`P0-HARB-RUN`）
 - **P1**：文档引用不存在、版本口径不一致、声明与实体不符、文档事实/算术错误、验证说明与用例不一致、
   harbor 数据集/包络/lint（`P1-HARB-*`）
 - **P2**：建议，不限制来源（含清单外观察）

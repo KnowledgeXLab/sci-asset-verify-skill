@@ -56,6 +56,9 @@ def validate(doc: dict, asset: str) -> list[str]:
     for i, f in enumerate(doc.get('confirmed') or []):
         if str(f.get('level')) not in LEVELS:
             errs.append(f'confirmed[{i}].level 必须是 P0/P1')
+        cid = str(f.get('check_id') or '')
+        if cid and not cid.startswith(('P0-', 'P1-', 'P2-')):
+            errs.append(f'confirmed[{i}].check_id 必须以 P0-/P1-/P2- 开头（实际 {cid!r}）')
         for k in ('summary', 'evidence'):
             if not str(f.get(k) or '').strip():
                 errs.append(f'confirmed[{i}] 缺 {k}')

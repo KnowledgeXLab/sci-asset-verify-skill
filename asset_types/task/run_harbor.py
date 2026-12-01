@@ -374,7 +374,7 @@ def main(argv=None) -> int:
             entry['verdict'] = 'pass' if ok else 'fail'
             if not ok:
                 findings.append({
-                    'check_id': 'CHK-HARB-02', 'level': 'P0', 'name': 'harbor oracle/nop 双 trial 通过',
+                    'check_id': 'P0-HARB-RUN', 'level': 'P0', 'name': 'harbor oracle/nop 双 trial 通过',
                     'status': 'fail',
                     'detail': {'task': str(rel), 'oracle_reward': o_r, 'nop_reward': n_r,
                                'expectation': 'oracle=1 且 nop=0',
@@ -391,11 +391,11 @@ def main(argv=None) -> int:
             lint = run_lint(hb['bin'], task, args.task_timeout)
             if lint.get('ok'):
                 if lint.get('correctness'):
-                    findings.append({'check_id': 'CHK-HARB-07', 'level': 'P1',
+                    findings.append({'check_id': 'P1-HARB-LINT', 'level': 'P1',
                                      'name': 'harbor lint 正确性发现', 'status': 'fail',
                                      'detail': {'task': str(rel), 'rules': lint['correctness']}})
                 if lint.get('reproducibility'):
-                    findings.append({'check_id': 'CHK-HARB-08', 'level': 'P2',
+                    findings.append({'check_id': 'P2-HARB-LINT-REPRO', 'level': 'P2',
                                      'name': 'harbor lint 可复现性建议', 'status': 'fail',
                                      'detail': {'task': str(rel), 'rules': lint['reproducibility']}})
             else:

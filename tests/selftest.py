@@ -1379,7 +1379,7 @@ def t17_reproducible(tmp: Path) -> None:
     record("负例（误报回归）：以子仓库为基准的路径与链接文字不误报，真缺失的 ghost.py 仍报",
            miss_d == ["RUN/ghost.py"], f"missing={miss_d}")
 
-    # Sage 附加测试：配置缺失/未跑通 → P0-SAGE；跑通 → 无
+    # Sage 附加测试：校验中失败只记 P2 建议（不阻断）；跑通 → 无；不需要 → na
     sage_run = d / "sage_run"
     sage_run.mkdir()
     (sage_run / "sage-need.json").write_text(json.dumps({"needed": True, "reasons": ["skill 资产"]},
@@ -1390,11 +1390,12 @@ def t17_reproducible(tmp: Path) -> None:
     out_g1 = d / "sage1.json"
     run([str(SCRIPTS / "package" / "probe.py"), "--package", str(sec_pkg), "--run-dir", str(sage_run),
          "--evaluate", "--json-out", str(out_g1)], d)
-    f_g1 = [f for f in json.loads(out_g1.read_text(encoding="utf-8"))["verdict"]["findings"]
-            if f["check_id"] == "P0-SAGE"]
-    record("负例：Sage 需要测但配置缺失 → P0-SAGE，并带端砚平台指引",
-           bool(f_g1) and f_g1[0]["level"] == "P0" and "端砚平台" in f_g1[0]["detail"]["hint"],
-           f"detail={f_g1[0]['detail'] if f_g1 else None}")
+    rep_g1 = json.loads(out_g1.read_text(encoding="utf-8"))
+    ids_g1 = {f["check_id"]: f["level"] for f in rep_g1["verdict"]["findings"]}
+    p2_g1 = [n for n in rep_g1["verdict"].get("notes", []) if "Sage" in str(n.get("topic", ""))]
+    record("负例：Sage 在校验中失败 → 只记 P2 建议，不进 P0/P1（后端不稳定不阻断）",
+           "P0-SAGE" not in ids_g1 and "P2-SAGE-FLAKY" not in ids_g1 and bool(p2_g1),
+           f"ids={ids_g1} notes={len(p2_g1)}")
 
     (sage_run / "sage-config.json").write_text(json.dumps(
         {"status": "configured", "api_key_present": True, "probe_ok": True}, ensure_ascii=False),
@@ -1408,17 +1409,17 @@ def t17_reproducible(tmp: Path) -> None:
     rep_g2 = json.loads(out_g2.read_text(encoding="utf-8"))
     ids_g2 = {f["check_id"] for f in rep_g2["verdict"]["findings"]}
     cov_g2 = {c["check_id"]: c["status"] for c in rep_g2["verdict"]["coverage"]}
-    record("正例：Sage 已跑通时不判 P0-SAGE，覆盖表记 pass",
-           "P0-SAGE" not in ids_g2 and cov_g2["P0-SAGE"] == "pass", f"ids={ids_g2}")
+    record("正例：Sage 已跑通时不产生任何 Sage 判定，覆盖表记 pass",
+           "P0-SAGE" not in ids_g2 and cov_g2["P2-SAGE-FLAKY"] == "pass", f"ids={ids_g2}")
 
     (sage_run / "sage-need.json").write_text(json.dumps({"needed": False}, ensure_ascii=False), encoding="utf-8")
     out_g3 = d / "sage3.json"
     run([str(SCRIPTS / "package" / "probe.py"), "--package", str(sec_pkg), "--run-dir", str(sage_run),
          "--evaluate", "--json-out", str(out_g3)], d)
     cov_g3 = {c["check_id"]: c for c in json.loads(out_g3.read_text(encoding="utf-8"))["verdict"]["coverage"]}
-    record("正例：不需要 Sage 的包把 P0-SAGE 标 na 并写理由",
-           cov_g3["P0-SAGE"]["status"] == "na" and cov_g3["P0-SAGE"]["na_reason"],
-           f"status={cov_g3['P0-SAGE']['status']}")
+    record("正例：不需要 Sage 的包把 Sage 项标 na 并写理由",
+           cov_g3["P2-SAGE-FLAKY"]["status"] == "na" and cov_g3["P2-SAGE-FLAKY"]["na_reason"],
+           f"status={cov_g3['P2-SAGE-FLAKY']['status']}")
 
     # 包络错误必须真的被判出来（防"summary 说有错、errors 为空"的假阴性）
     bad_env = d / "badenv"
@@ -1703,7 +1704,7 @@ def t19_harbor(tmp: Path) -> None:
            f"ids={ids}")
     record("正例：P0-HARB-STRUCT pass；P0-HARB-RUN na 且理由指向 harbor_run.py 执行",
            cov["P0-HARB-STRUCT"]["status"] == "pass"
-           and cov["P0-HARB-RUN"]["status"] == "na" and "harbor_run.py" in cov["P0-HARB-RUN"]["na_reason"],
+           and cov["P0-HARB-RUN"]["status"] == "na" and "run_harbor.py" in cov["P0-HARB-RUN"]["na_reason"],
            f"cov={cov['P0-HARB-STRUCT']},{cov['P0-HARB-RUN']}")
     prof = probe_harbor(pkg, [t])
     record("正例：形态识别为 task，schema_version/task_name 解析正确",

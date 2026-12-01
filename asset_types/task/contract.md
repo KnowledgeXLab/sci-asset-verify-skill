@@ -7,6 +7,29 @@
 - 批次目录：`{run}`（只往这里写结论与日志）
 - 产物目录：`{artifacts}`（被测产物放这里）
 
+## 你负责跑机器判定并把结论写进 findings.json
+
+**必须执行**（串行，全局同一时刻只允许一个）：
+
+```
+python3 {skill_dir}/asset_types/task/run_harbor.py --package {package} --run-dir {run}
+```
+
+它产出 `harbor-run-report.json`，其中 `findings[]` 带固定清单的 `check_id`
+（`P0-HARB-RUN` oracle/nop 双 trial、`P1-HARB-LINT` lint 正确性、`P2-HARB-LINT-REPRO` 可复现性建议）。
+
+你要做的：
+
+1. 把 `findings[]` 原样抄进 `findings.json` 的 `confirmed[]`（保留 `check_id`/`level`/`detail`），
+   每条补上 `evidence`（指向 `harbor-run-report.json` 路径）；
+2. **如果根本没跑成**（缺 docker / 缺 harbor CLI / 超时 / 平台不支持），不要静默跳过：
+   - `status` 写 `blocked`，`blocked_reason` 写清缺什么；
+   - `confirmed[]` 里**不要**伪造 P0-HARB-RUN 结论；
+   - 在 `notes[]` 里写一条 `{"level": "P1", "topic": "harbor 未执行", "detail": "…原因…"}`；
+3. `dimensions[]` 里照常给语义层 3 条（instruction / verifier / env）结论。
+
+`probe.py` 不再判这两项，只检查"报告是否存在"；**判定责任在你这一侧**。
+
 ## 分工：机器判定 vs 你判定
 
 - **机器判定（不要重做，也不要代替）**：任务结构、`oracle reward=1` / `nop reward=0`、lint

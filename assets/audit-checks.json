@@ -58,12 +58,12 @@
       "decide": "secrets_found"
     },
     {
-      "id": "P0-SAGE",
-      "level": "P0",
-      "name": "Sage 附加测试未能执行",
-      "criterion": "需要 Sage 附加测试的资产（包内含 skill/agent 类资产即需要），若因环境变量/连通性等配置原因未能跑通 Sage，且用户未给出可用配置，则判 P0——必须先完成配置（API URL 与 API KEY 可在端砚平台获取）再交付，不得以「未测」「跳过」结案",
+      "id": "P2-SAGE-FLAKY",
+      "level": "P2",
+      "name": "Sage 附加测试未通过（后端不稳定，不计入阻断）",
+      "criterion": "校验开始前必须确认 Sage 可调用（配置齐备 + 连通性探测通过）；校验过程中 Sage 调用失败（超时/限流/服务端错误）只记 P2，不阻断交付。连\"校验前连通性\"都不成立时按预审阻断（PREFLIGHT-SAGE），不建批次。",
       "applies_to": "all",
-      "decide": "sage_not_ready"
+      "decide": "sage_flaky_during_verify"
     },
     {
       "id": "P0-HARB-STRUCT",

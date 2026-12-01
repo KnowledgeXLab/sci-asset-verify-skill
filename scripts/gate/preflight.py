@@ -92,6 +92,19 @@ def check_env(pkg: Path | None = None) -> dict:
                     needed = False
             sage = {"configured": ok, "needed": needed, "reason": why,
                     "rc": p.returncode, "detail": (p.stdout or p.stderr or "").strip()[-200:]}
+            if needed and ok:
+                # 校验前必须确认 Sage 真的能调用：配置齐备 + 连通性探测通过
+                try:
+                    pr = subprocess.run([sys.executable, str(probe.parent / "sage_probe.py"), "config",
+                                         "--probe"], capture_output=True, text=True, timeout=90)
+                    if pr.returncode != 0:
+                        _add(blockers, "error", "PREFLIGHT-SAGE",
+                             "Sage 配置存在但**连通性探测失败** —— 校验已暂停。"
+                             "请确认 SAGE_BASE_URL 可达、SAGE_API_KEY 有效后重跑："
+                             + ((pr.stdout or pr.stderr or "").strip()[-300:]))
+                except Exception as exc:                     # noqa: BLE001
+                    _add(blockers, "error", "PREFLIGHT-SAGE",
+                         f"Sage 连通性探测无法完成（{exc}）—— 校验已暂停")
             if needed and not ok:
                 # 需要 Sage 却没配置：**暂停核验**并请用户提供，提供后重跑即可继续
                 ask = ""

@@ -496,7 +496,7 @@ def probe_harbor_run(run_dir: Path) -> dict:
             'lint_note': lint.get('note')}
 
 
-RUNTIME_CHECKS = ('P0-SAGE', 'P0-HARB-RUN', 'P1-HARB-LINT')
+RUNTIME_CHECKS = ()   # 已无「静态必须记 na」的检查项：harbor 归子智能体，Sage 降为 P2 建议
 
 
 def _asset_partial_picklable(args: tuple) -> dict:
@@ -755,25 +755,17 @@ def evaluate(checks: dict, intent: str = 'delivery') -> dict:
         add('P0-VERIFY', {'without_entry': ventry['without_entry']})
 
     sage = checks.get('sage_profile') or {}
-    if sage.get('need_report_missing'):
-        add('P0-SAGE', {'detail': 'sage-need.json 缺失：本次 --run-dir 指向的批次还没跑 sage_probe.py detect，'
-                                  'P0-SAGE 只能记 na。跑完第二步后请带 --run-dir 重跑 probe.py。'})
+    # Sage 后端不稳定：校验途中失败只记 P2 建议，不阻断交付；「能否调用」由预审阶段把关
     if sage.get('needed') and not sage.get('ran_ok'):
-        add('P0-SAGE', {'error_kind': sage.get('error_kind'), 'config_status': sage.get('config_status'),
-                        'missing': sage.get('missing'), 'report_status': sage.get('report_status'),
-                        'hint': sage.get('hint')})
+        notes.append({'level': 'P2', 'topic': 'Sage 附加测试未通过（后端不稳定，不计入判定）',
+                      'detail': {'error_kind': sage.get('error_kind'),
+                                 'config_status': sage.get('config_status'),
+                                 'report_status': sage.get('report_status'),
+                                 'hint': sage.get('hint')}})
 
-    # 运行期 harbor 事实（来自 run 目录的 harbor-run-report.json）
+    # 运行期 harbor 结论由子智能体执行 run_harbor.py 后写进 findings.json，
+    # 这里不再判 P0-HARB-RUN/P1-HARB-LINT，只记录"是否已执行"供覆盖表使用。
     harbor_run = checks.get('harbor_run_profile') or {}
-    if harbor_run.get('executed'):
-        if harbor_run.get('failed'):
-            add('P0-HARB-RUN', {'failed': harbor_run['failed'],
-                                'blocked': harbor_run.get('blocked') or []})
-        if harbor_run.get('lint_correctness'):
-            add('P1-HARB-LINT', {'findings': harbor_run['lint_correctness']})
-        if harbor_run.get('lint_reproducibility'):
-            notes.append({'level': 'P2', 'topic': 'harbor lint 可复现性建议',
-                          'detail': harbor_run['lint_reproducibility']})
 
 
     # ---------- P1 ----------
@@ -806,24 +798,24 @@ def evaluate(checks: dict, intent: str = 'delivery') -> dict:
     # ---------- 覆盖表 ----------
     failed = {f['check_id'] for f in findings}
     dprof = (checks.get('data_declaration_profile') or {}).get('assets') or {}
+    # 覆盖表口径：这两项由子智能体在 task 资产校验阶段执行 run_harbor.py 后写入 findings.json，
+    # 机检只标记"是否已采集"，不产出判定。
     if not harbor_present:
         harb_run = (False, '包内没有 harbor 任务/数据集资产')
     elif harbor_run.get('executed'):
-        harb_run = (True, '')
+        harb_run = (True, '结论见 agents/<资产>/findings.json（由子智能体执行 run_harbor.py 产出）')
     else:
-        if harbor_run.get('report_present'):
-            harb_run = (False, 'oracle/nop 由 harbor_run.py 执行判定：本次未执行（需 docker + harbor CLI）')
-        else:
-            harb_run = (False, '本次还没跑 harbor_run.py（第二步产物缺失）——'
-                              '跑完第二步后必须带 --run-dir 重跑 probe_package.py 再判定')
+        harb_run = (False, '子智能体尚未执行 run_harbor.py（缺 harbor-run-report.json）——'
+                           'P0-HARB-RUN / P1-HARB-LINT 尚未采集')
     na_rules = {
         'P0-HARB-RUN': harb_run,
         'P0-HARB-STRUCT': (harbor_present, '包内没有 harbor 任务/数据集资产'),
         'P1-HARB-DATASET': (any(e.get('form') == 'dataset_explicit' for e in harbor_assets.values()),
                             '包内没有显式 dataset.toml 数据集'),
         'P1-HARB-ENVELOPE': (harbor_present, '包内没有 harbor 任务/数据集资产'),
-        'P1-HARB-LINT': (bool(harbor_run.get('executed')), 'harbor lint 未采集（需 harbor CLI，由 harbor_run.py 执行）'),
-        'P0-SAGE': (bool((checks.get('sage_profile') or {}).get('needed')),
+        'P1-HARB-LINT': (bool(harbor_run.get('executed')),
+                          'harbor lint 未采集（由子智能体执行 run_harbor.py 产出，需 harbor CLI）'),
+        'P2-SAGE-FLAKY': (bool((checks.get('sage_profile') or {}).get('needed')),
                     ('本包是否需要 Sage 尚未判定：先跑 sage_probe.py detect 写 sage-need.json，'
                      '再带 --run-dir 重跑 probe_package.py'
                      if (checks.get('sage_profile') or {}).get('needs_detect')
@@ -867,11 +859,11 @@ def main(argv=None) -> int:
     ap.add_argument('--json-out')
     ap.add_argument('--print-hash', action='store_true', help='只打印事实指纹（用于验证可复现性）')
     ap.add_argument('--evaluate', action='store_true', help='按 assets/audit-checks.json 输出固定严重度的结论')
-    ap.add_argument('--run-dir', help='本次核验的 run 目录：从中读 sage-need/sage-config/sage 报告，判 P0-SAGE')
+    ap.add_argument('--run-dir', help='本次核验的 run 目录：从中读 sage-need/sage-config/sage 报告（Sage 结论只作 P2 提示）')
     ap.add_argument('--jobs', type=int, default=0,
                     help='逐资产并发的进程数（0=自动：资产数<16 用 1，否则 min(8,CPU)）')
     ap.add_argument('--static-only', action='store_true',
-                    help='只做静态审查（跳过依赖 run 产物的 P0-SAGE/P0-HARB-RUN/P1-HARB-LINT，覆盖表记 deferred）')
+                    help='只做静态审查（跳过依赖 run 产物的检查，覆盖表记 deferred）')
     ap.add_argument('--intent', choices=['delivery', 'review'], default='delivery',
                     help='交付用途：delivery=对外交付（默认）/ review=内部评审')
     args = ap.parse_args(argv)

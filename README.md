@@ -154,7 +154,7 @@ python3 scripts/package/validate_envelope.py --help  # 任一脚本能跑即说�
 | **附条件交付** | `P0 = 0` 但存在 P1：按 P1 清单整改后重交；P2 仅作建议 |
 
 Sage A1.5 兼容性测试是**附加项**，单独成节，不计入上述交付判定；但需要 Sage 却因配置缺失未跑通时，
-按 `P0-SAGE` 阻断交付（不允许以「未测」结案）。
+按 Sage 只记 P2 建议（后端不稳定，不阻断）（不允许以「未测」结案）。
 
 #### 可复现性
 
@@ -242,7 +242,7 @@ flowchart LR
 
 | # | 步骤 | 说明 |
 |---|---|---|
-| 7.1 | 重跑判定 | 静态那份里 `P0-SAGE`/`P0-HARB-RUN`/`P1-HARB-LINT` 必为 `na`，重跑后才是真结论 |
+| 7.1 | 重跑判定 | 静态那份里依赖运行产物的项记 `na`；harbor 两项由子智能体执行 `run_harbor.py` 后写入 `findings.json`，Sage 失败只记 P2 |
 | 7.2 | 报告 + 登记 | 问题清单素材取 `asset-findings.json` 的 `confirmed`，`dismissed` 进附录；清单 23 列由脚本生成并自检 |
 | 7.3 | 两道门禁 | 覆盖度（每类型用例下限，不足必须写「覆盖不足」）+ 报告结构（分级/归属/竖线/措辞/是否真跑过），**都 error 0 才结案** |
 | 7.4 | 裁剪与打戳 | `prune_evidence` 瘦身；`stamp_report` 写 front matter 与证据版本戳 |
@@ -373,7 +373,7 @@ asset_types/<type>/
 
 **Sage 配置未就绪不再「只记未测」，改为阻断**
 
-- 新增检查项 **`P0-SAGE`**（清单现为 **P0×6 + P1×5 = 11 条**）：需要 Sage 附加测试的资产
+- 新增检查项 **`P2-SAGE-FLAKY`**（清单现为 **P0×6 + P1×5 + P2×1**）：需要 Sage 附加测试的资产
   （包内含 skill/agent 类资产即需要）若因环境变量/连通性等配置原因没跑通，且用户给不出可用配置 → 判 **P0**，
   须先完成配置（**API URL 与 API KEY 可在端砚平台（书生·Intern-Discovery）获取**）才能交付，不得以「未测」结案
 - `probe_package.py` 新增 `--run-dir`：读 `sage-need.json` / `sage-config.json` / `sage-a1.5-report.json`，
@@ -381,7 +381,7 @@ asset_types/<type>/
 - 索取配置的文案写清：只要在**环境变量**里设置 `SAGE_BASE_URL`/`SAGE_MODEL`/`SAGE_API_KEY`，
   不要把明文密钥贴进对话、写进文件或带进交付包
 - `SKILL.md` 第 5 步固定带 `--run-dir` 跑判定；`check_report.py` 加守卫——需要 Sage 却没带 `--run-dir`
-  （缺 `sage_profile`）或未跑通却没有 `P0-SAGE`，报告结构检查直接告警
+  （缺 `sage_profile`）或 Sage 失败却没记 P2，报告结构检查直接告警
 
 - 自测 128 → **132 项断言**
 
@@ -436,7 +436,7 @@ asset_types/<type>/
 
 **判定口径固定，结论可复现**
 
-- P0×6 / P1×5 写死：P0 = 包结构、包络合规、资产完整性（含引用包外/绝对路径）、可执行验证入口与结论、不得含凭据/密钥（`P0-SECRET`）、Sage 附加测试未跑通（`P0-SAGE`）；
+- P0×6 / P1×5 写死：P0 = 包结构、包络合规、资产完整性（含引用包外/绝对路径）、可执行验证入口与结论、不得含凭据/密钥（`P0-SECRET`）；Sage 附加测试未通过降为 P2 建议（`P2-SAGE-FLAKY`）；
   P1 = 文档引用不存在、版本口径不一致、声明与实体/实现不符、文档事实或算术错误、验证说明与用例不一致
 - `scripts/package/probe.py` 出**确定性事实**（同包多次运行指纹相同）+ `--evaluate` 按清单判级；
   报告须附 `pass/fail/na` 覆盖表，`na` 必须写理由
