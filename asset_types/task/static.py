@@ -18,8 +18,8 @@ sys.path.insert(0, str(_ROOT))                 # asset_types 包所在
 sys.path.insert(0, str(_ROOT / "scripts"))     # _layout / _version 等内部模块
 from asset_types.base import Ctx, collect_ctx          # noqa: E402
 
-try:                      # harbor 任务包探测（与对象签同源）
-    from _harbor import probe_harbor
+try:                      # harbor 任务包探测（同目录 harbor.py）
+    from asset_types.task.harbor import probe_harbor
 except Exception:         # noqa: BLE001
     probe_harbor = None
 

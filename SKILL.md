@@ -307,7 +307,7 @@ python scripts/package/mount_external.py --copy-root <副本根> \
 **执行层**（本节流程）：
 
 ```
-python scripts/harbor_run.py --package <工作副本根> --run-dir <run> [--task-timeout 1800]
+python asset_types/task/run_harbor.py --package <工作副本根> --run-dir <run> [--task-timeout 1800]
 ```
 
 - 只走官方 CLI 的两条**伪 agent** trial，**全量、不允许抽样**：每个任务跑 `harbor run -p <任务目录> -a oracle`（注入 solution，期望 reward=1）

@@ -8,7 +8,7 @@
 不判资产有罪），写明原因。**全量执行，不允许抽样。**
 
 用法：
-  python scripts/harbor_run.py --package <副本根> --run-dir <run目录> [--asset <目录名>] \
+  python asset_types/task/run_harbor.py --package <副本根> --run-dir <run目录> [--asset <目录名>] \
       [--task-timeout 1800] [--json-out <run>/harbor-run-report.json]
 
 前置与降级：
@@ -33,9 +33,11 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(_ROOT))                  # asset_types 包所在
+sys.path.insert(0, str(_ROOT / 'scripts'))      # _version 等内部模块
 try:
-    from _harbor import iter_task_dirs, probe_task
+    from asset_types.task.harbor import iter_task_dirs, probe_task    # 同类型目录
 except Exception:  # noqa: BLE001
     iter_task_dirs = probe_task = None
 
@@ -285,7 +287,7 @@ def main(argv=None) -> int:
         print(f'包不存在：{root}', file=sys.stderr)
         return 2
     if iter_task_dirs is None or probe_task is None:
-        print('scripts/_harbor.py 缺失，无法识别 harbor 任务', file=sys.stderr)
+        print('asset_types/task/harbor.py 缺失，无法识别 harbor 任务', file=sys.stderr)
         return 2
 
     run_dir = Path(args.run_dir).resolve() if args.run_dir else None

@@ -46,7 +46,7 @@ def dimensions_block(asset_type: str) -> str:
         return ''
     task_note = ''
     if asset_type == 'task':
-        task_note = ('\n> **task 类型额外要求**：结构、oracle/nop、lint 由 `harbor_run.py` + 固定检查项'
+        task_note = ('\n> **task 类型额外要求**：结构、oracle/nop、lint 由 `asset_types/task/run_harbor.py` + 固定检查项'
                      '（`P0-HARB-STRUCT` / `P0-HARB-RUN` / `P1-HARB-*`）机器判定；'
                      '本节维度是机器判不了的语义层（指令是否可执行、verifier 是否真能区分、环境能否建起），'
                      '由你按维度表给结论，不得代替机器判定 oracle/nop。\n')

@@ -1683,8 +1683,11 @@ def _probe(pkg: Path, out: Path, tmp: Path) -> dict:
 def t19_harbor(tmp: Path) -> None:
     print("\n[19/20] harbor 任务包 — 形态识别、静态检查、reward 解析、blocked 语义")
     sys.path.insert(0, str(SCRIPTS))
-    from _harbor import probe_harbor, static_issues, compute_task_digest
-    from harbor_run import parse_job_reward
+    import sys as _sys
+    _sys.path.insert(0, str(SKILL))
+    from asset_types.task.harbor import probe_harbor, static_issues, compute_task_digest
+    _sys.path.insert(0, str(SKILL / "asset_types" / "task"))
+    from run_harbor import parse_job_reward
 
     d = tmp / "t18"
 
@@ -1817,7 +1820,7 @@ def t19_harbor(tmp: Path) -> None:
     p.mkdir(parents=True)
     run_dir = p / "asset-runs" / "run-20261117-000000"
     run_dir.mkdir(parents=True)
-    proc = run([str(SCRIPTS / "harbor_run.py"), "--package", str(p), "--skip-lint"], d)
+    proc = run([str(SKILL / "asset_types" / "task" / "run_harbor.py"), "--package", str(p), "--skip-lint"], d)
     rep = json.loads((run_dir / "harbor-run-report.json").read_text(encoding="utf-8"))
     record("正例：包内无 harbor 任务时 verdict=not_applicable 且退出 0",
            proc.returncode == 0 and rep["verdict"] == "not_applicable_no_harbor_tasks",
@@ -1828,7 +1831,7 @@ def t19_harbor(tmp: Path) -> None:
     _harbor_asset_json(t8)
     run_dir = p / "asset-runs" / "run-20261117-000001"
     run_dir.mkdir(parents=True)
-    proc = run([str(SCRIPTS / "harbor_run.py"), "--package", str(p), "--skip-lint"], d,
+    proc = run([str(SKILL / "asset_types" / "task" / "run_harbor.py"), "--package", str(p), "--skip-lint"], d,
                env_extra={"PATH": "/usr/bin:/bin", "ACI_ASSET_VERIFY_AUTO_INSTALL": "0"})
     rep = json.loads((run_dir / "harbor-run-report.json").read_text(encoding="utf-8"))
     blocked_reasons = {b["status"] for b in rep.get("blocked_tasks", [])}

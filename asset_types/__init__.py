@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import json
+import importlib
 from pathlib import Path
 
 from .base import Ctx
@@ -36,7 +37,6 @@ def contract_for(asset_type: str) -> Path | None:
 
 def module_for(asset_type: str):
     """该类型对应的模块（`asset_types/<type>/static.py`）；未知类型返回 None。"""
-    import importlib
     if asset_type not in TYPES:
         return None
     return importlib.import_module(f'{__name__}.{asset_type}.static')
@@ -58,3 +58,28 @@ def applies_to(asset_type: str) -> list[str]:
     return [t for t in TYPES if t == asset_type] + (['skill'] if asset_type != 'skill' else [])
 
 
+
+
+# ---------------------------------------------------------------------------
+# 类型模块可以贡献「包级」事实与检查项（如 task 贡献 harbor 事实与 5 条 harbor 检查）。
+# 约定：类型目录下若存在 `contribute.py`，须暴露：
+#   probe(package_root) -> dict     产出该类型需要的包级事实（无该类型资产时返回 {}）
+#   checks(facts, add, notes) -> None  把事实折成检查项，用 add(check_id, detail) 记账
+# 缺失或抛错一律降级为空贡献，不影响其它类型。
+# ---------------------------------------------------------------------------
+CONTRIBUTORS = ('task',)
+
+
+def contributors():
+    """返回可用的贡献模块列表（按 CONTRIBUTORS 顺序，导入失败的跳过）。"""
+    out = []
+    for name in CONTRIBUTORS:
+        d = Path(__file__).resolve().parent / name
+        if not (d / 'contribute.py').is_file():
+            continue
+        try:
+            mod = importlib.import_module(f'asset_types.{name}.contribute')
+        except Exception:                                  # noqa: BLE001
+            continue
+        out.append((name, mod))
+    return out

@@ -2,7 +2,7 @@
 """Harbor 任务包（harbor-framework/harbor 格式）的识别、解析与确定性事实抽取。
 
 本模块只产出**事实**（不判严重度），供 `probe_package.py` 的固定检查清单判定，
-以及 `harbor_run.py` 的 oracle/nop 执行使用。同一份包多次运行结果一致。
+以及 `asset_types/task/run_harbor.py` 的 oracle/nop 执行使用。同一份包多次运行结果一致。
 
 支持的形态（按 SKILL.md §2.6）：
   task             单任务包：资产目录本身就是任务目录（含 task.toml）

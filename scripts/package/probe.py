@@ -282,7 +282,7 @@ def probe_doc_refs(root: Path, assets: list) -> dict:
                 if tok.split('/')[0] in ('out', 'output', 'outputs', 'results', 'dist', 'build', 'tmp', 'logs',
                                          'experiments', 'runs', 'artifacts', 'cache'):
                     continue                       # 常见产物目录，不算"引用了不存在的包内文件"
-                # 第 4 个候选：skill 自身仓库（文档常引用 skill 提供的脚本/清单，如 scripts/harbor_run.py）
+                # 第 4 个候选：skill 自身仓库（文档常引用 skill 提供的脚本/清单，如 asset_types/task/run_harbor.py）
                 cands = [(f.parent / tok), (d / tok), (root / tok), (SKILL_DIR / tok)]
                 if any(c.exists() for c in cands):
                     continue
@@ -639,11 +639,38 @@ def checks_of(root: Path, run_dir: Path | None = None, static_only: bool = False
     }
 
 
-try:                      # harbor 任务包（terminal-bench-science 格式）探测模块
-    from _harbor import probe_harbor, static_issues
-except Exception:  # noqa: BLE001
-    probe_harbor = None
-    static_issues = None
+def _contrib_harbor(root: Path) -> dict:
+    """harbor 静态事实由 task 类型贡献（app_types.task.contribute.probe）。"""
+    try:
+        import asset_types
+    except Exception:                                    # noqa: BLE001
+        return {}
+    for name, mod in asset_types.contributors():
+        if name == 'task' and hasattr(mod, 'probe'):
+            try:
+                return mod.probe(root) or {}
+            except Exception:                            # noqa: BLE001
+                return {}
+    return {}
+
+
+def _contrib_facts(root: Path) -> dict:
+    """各类型贡献的包级事实汇总（目前仅 task 有贡献）。"""
+    try:
+        import asset_types
+    except Exception:                                    # noqa: BLE001
+        return {}
+    out = {}
+    for name, mod in asset_types.contributors():
+        fn = getattr(mod, 'probe', None)
+        if not fn:
+            continue
+        try:
+            out[name] = fn(root) or {}
+        except Exception:                                # noqa: BLE001
+            out[name] = {}
+    return out
+
 
 RISKY_LICENSE = ('仅限内部', '仅限项目内部', '禁止再分发', '禁止修改', '不得再分发', 'internal only', 'no redistribution')
 SKILL_DIR = Path(__file__).resolve().parents[2]   # skill 仓库根（文档引用 skill 自带脚本时按它解析）
@@ -705,41 +732,39 @@ def evaluate(checks: dict, intent: str = 'delivery') -> dict:
     if complete_detail:
         add('P0-COMPLETE', complete_detail)
 
-    harbor = checks.get('harbor_profile') or {}
-    harbor_assets = harbor.get('assets') or {}
+    _harbor_facts = checks.get('harbor_profile') or {}
+    harbor_assets = _harbor_facts.get('assets') or {}
+    harbor_present = bool(harbor_assets or _harbor_facts.get('unregistered_task_dirs'))
+
+    # 静态 harbor 检查：由 task 类型贡献器判级（P0-HARB-STRUCT / P1-HARB-DATASET / P1-HARB-ENVELOPE）
+    try:
+        import asset_types as _at
+        for _n, _mod in _at.contributors():
+            if _n == 'task' and hasattr(_mod, 'checks'):
+                _mod.checks(_harbor_facts, add, notes)
+                break
+    except Exception:                                    # noqa: BLE001
+        pass
+
+    sec = checks.get('secret_profile') or {}
+    if sec.get('hits'):
+        add('P0-SECRET', {'count': sec.get('count'), 'hits': sec['hits'][:20]})
+
+    ventry = checks.get('verify_entry_profile') or {}
+    if ventry.get('without_entry'):
+        add('P0-VERIFY', {'without_entry': ventry['without_entry']})
+
+    sage = checks.get('sage_profile') or {}
+    if sage.get('need_report_missing'):
+        add('P0-SAGE', {'detail': 'sage-need.json 缺失：本次 --run-dir 指向的批次还没跑 sage_probe.py detect，'
+                                  'P0-SAGE 只能记 na。跑完第二步后请带 --run-dir 重跑 probe.py。'})
+    if sage.get('needed') and not sage.get('ran_ok'):
+        add('P0-SAGE', {'error_kind': sage.get('error_kind'), 'config_status': sage.get('config_status'),
+                        'missing': sage.get('missing'), 'report_status': sage.get('report_status'),
+                        'hint': sage.get('hint')})
+
+    # 运行期 harbor 事实（来自 run 目录的 harbor-run-report.json）
     harbor_run = checks.get('harbor_run_profile') or {}
-    harbor_present = bool(harbor_assets or harbor.get('unregistered_task_dirs'))
-    if static_issues and harbor_present:
-        iss = static_issues(harbor)
-        if iss.get('missing_files'):
-            add('P0-HARB-STRUCT', {'missing_files': iss['missing_files']})
-        dataset_mismatch = iss.get('dataset_mismatch') or {}
-        if dataset_mismatch:
-            add('P1-HARB-DATASET', {'dataset_mismatch': dataset_mismatch})
-        envelope = {}
-        if iss.get('unregistered_task_dirs'):
-            envelope['unregistered_task_dirs'] = iss['unregistered_task_dirs']
-        wrong_type = {n: str(e.get('declared_asset_type')) for n, e in harbor_assets.items()
-                      if e.get('declared_asset_type') != 'task'}
-        if wrong_type:
-            envelope['declared_asset_type_not_task'] = wrong_type
-        if envelope:
-            add('P1-HARB-ENVELOPE', envelope)
-        # P2 级建议：不进清单，作为建议输出
-        if iss.get('implicit_no_manifest'):
-            notes.append({'level': 'P2', 'topic': '隐式数据集缺 dataset.toml',
-                          'detail': iss['implicit_no_manifest']})
-        hints = {}
-        for n, e in harbor_assets.items():
-            tasks = ([e['task']] if e.get('task') else []) \
-                + list(((e.get('dataset') or {}).get('local_tasks') or {}).values()) \
-                + list((e.get('tasks') or {}).values())
-            got = sorted({h for t2 in tasks for h in (t2.get('verifier_llm_hints') or [])})
-            if got:
-                hints[n] = got
-        if hints:
-            notes.append({'level': 'P2', 'topic': 'verifier 依赖外部模型打分（reward 可能非确定）',
-                          'detail': hints})
     if harbor_run.get('executed'):
         if harbor_run.get('failed'):
             add('P0-HARB-RUN', {'failed': harbor_run['failed'],
@@ -750,23 +775,6 @@ def evaluate(checks: dict, intent: str = 'delivery') -> dict:
             notes.append({'level': 'P2', 'topic': 'harbor lint 可复现性建议',
                           'detail': harbor_run['lint_reproducibility']})
 
-    sage = checks.get('sage_profile') or {}
-    if sage.get('needs_detect'):
-        notes.append({'level': 'P2', 'topic': 'Sage 需求未判定',
-                      'detail': 'sage-need.json 缺失：本次 --run-dir 指向的批次还没跑 sage_probe.py detect，'
-                                'P0-SAGE 只能记 na。跑完第二步后请带 --run-dir 重跑 probe_package.py。'})
-    if sage.get('needed') and not sage.get('ran_ok'):
-        add('P0-SAGE', {'error_kind': sage.get('error_kind'), 'config_status': sage.get('config_status'),
-                        'missing': sage.get('missing'), 'report_status': sage.get('report_status'),
-                        'hint': sage.get('hint')})
-
-    sec = checks.get('secret_profile') or {}
-    if sec.get('hits'):
-        add('P0-SECRET', {'count': sec.get('count'), 'hits': sec['hits'][:20]})
-
-    ventry = checks.get('verify_entry_profile') or {}
-    if ventry.get('without_entry'):
-        add('P0-VERIFY', {'without_entry': ventry['without_entry']})
 
     # ---------- P1 ----------
     docs = (checks.get('doc_refs_profile') or {}).get('missing') or {}
@@ -777,7 +785,6 @@ def evaluate(checks: dict, intent: str = 'delivery') -> dict:
     if ver:
         add('P1-VERSION', ver)
 
-    # 声明与实体/实现不符：数据声明数值不一致
     decl = {}
     for name, info in ((checks.get('data_declaration_profile') or {}).get('assets') or {}).items():
         issues = {k: info.get(k) for k in ('records_mismatch', 'columns_mismatch', 'bbox_mismatch', 'grid_incomplete')

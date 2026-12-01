@@ -86,7 +86,7 @@
 
 ### 2.8 task
 **机器判定层**（不由 agent 判）：结构 / oracle=1 / nop=0 / lint，见 `references/validation.md`，
-由 `harbor_run.py` + 固定检查项（`P0-HARB-STRUCT`/`P0-HARB-RUN`/`P1-HARB-*`）执行，全量不抽样。
+由 `asset_types/task/run_harbor.py` + 固定检查项（`P0-HARB-STRUCT`/`P0-HARB-RUN`/`P1-HARB-*`）执行，全量不抽样。
 
 **语义层维度**（agent 判，通用 5 条同样适用）：
 
@@ -97,7 +97,7 @@
 | `task-verifier` | `tests/test.sh` 有真值且能区分 oracle(1) 与 nop(0) | **P1** |
 | `task-env` | `environment/` 或 `[environment].docker_image` 能建起可运行环境 | **P1** |
 
-> agent **不得代替机器判定 oracle/nop**：那是 `harbor_run.py` 的结论。agent 只在语义层给结论。
+> agent **不得代替机器判定 oracle/nop**：那是 `asset_types/task/run_harbor.py` 的结论。agent 只在语义层给结论。
 
 ## 3. 产出格式
 

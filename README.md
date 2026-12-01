@@ -210,7 +210,7 @@ flowchart LR
 ```
 
 **校验口径按维度**：**不规定 validate 的形式**——资产可以没有 `validate/` 目录。
-唯一的例外是 `task`：结构 / `oracle=1` / `nop=0` / lint 仍由 `harbor_run.py` **机器判定**，
+唯一的例外是 `task`：结构 / `oracle=1` / `nop=0` / lint 仍由 `asset_types/task/run_harbor.py` **机器判定**，
 agent 只判它的语义层维度（指令可执行 / verifier 可判定 / 环境可建）。
 子智能体按 `assets/validation-dimensions.json` 里的**类型维度表**逐条给结论：P1 必查（缺一条汇总报不合规），
 P2 为建议，**级别写死、不得自创 P0**（P0 只来自机检）。维度表见
@@ -352,14 +352,14 @@ asset_types/<type>/
 
 > **Harbor 任务包支持**（合并 PR #1）：识别 task / 显式 dataset / 隐式 dataset 三种形态；静态检查入固定清单
 > （`P0-HARB-STRUCT` 必需文件、`P0-HARB-RUN` oracle/nop 双 trial、`P1-HARB-DATASET`/`P1-HARB-ENVELOPE`/`P1-HARB-LINT`）；
-> 执行走官方 CLI 全量 oracle+nop（`scripts/harbor_run.py`），跑不了记 blocked（不算 na 不算 fail）；task@harbor 不触发 Sage。
+> 执行走官方 CLI 全量 oracle+nop（`asset_types/task/run_harbor.py`），跑不了记 blocked（不算 na 不算 fail）；task@harbor 不触发 Sage。
 
 ### 1.3-beta.1 — 2026-11-24
 
 **Harbor 任务包校验（合并 PR #1）+ 四项误判修正**
 
-- 新增 harbor / terminal-bench-science 格式支持：`scripts/_harbor.py`（形态识别、必需文件、任务 digest）、
-  `scripts/harbor_run.py`（官方 CLI 跑 oracle+nop 双 trial，reward 结构化解析，环境不备记 blocked）
+- 新增 harbor / terminal-bench-science 格式支持：`asset_types/task/harbor.py`（形态识别、必需文件、任务 digest）、
+  `asset_types/task/run_harbor.py`（官方 CLI 跑 oracle+nop 双 trial，reward 结构化解析，环境不备记 blocked）
 - 清单扩到 **P0×8 + P1×8 = 16 条**：`P0-HARB-STRUCT`/`P0-HARB-RUN`、`P1-HARB-DATASET`/`P1-HARB-ENVELOPE`/`P1-HARB-LINT`；
   原 PR 的 P2 项改为建议输出（清单不保留 P2 项）
 - **修正 `P0-ENVELOPE` 假阴性**：探测按 `assets[]` 读而校验脚本输出 `results[]`，导致包络缺必填项也判 pass

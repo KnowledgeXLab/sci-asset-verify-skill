@@ -18,7 +18,6 @@ metadata.json 的 records/columns/bbox/grid/formula 与实体（CSV/栅格）逐
 3. **按维度验证**：**不要求资产提供固定形式的 validate 脚本**。怎么跑由你判断：
    - 资产自带可执行入口/示例命令 → 直接跑；自带 `cases.json` → 可逐条执行（有真值就比对）；
    - 只有文档 → 按文档手写最小复现命令；
-   - 有 `task.toml`（harbor）：`python3 {skill_dir}/scripts/harbor_run.py --package {package} --run-dir {run}`（**串行**，机器判定）；
    - 需要 Sage：`python3 {skill_dir}/scripts/sage_probe.py detect/config`（模型固定 Sage-A1.5）。
 4. **核验结果**：实际输出与 expected 对比，给出差值与判定（通过 / 不通过 / 未判定），写进 `findings.json`。
 5. **自查误判（必须）**：对每条拟报问题逐条确认
