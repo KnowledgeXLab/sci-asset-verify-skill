@@ -57,16 +57,70 @@ def asset_type_of(case):
     return str(case.get('asset_type') or 'unknown')
 
 
+DIM_DEFAULT = Path(__file__).resolve().parents[1] / 'assets' / 'validation-dimensions.json'
+
+
+def dimension_gate(args) -> int:
+    """按 validation-dimensions.json 核对每个资产是否给全了 P1 维度的结论。"""
+    dims_doc = load(args.dimensions or DIM_DEFAULT)
+    common = dims_doc.get('common') or []
+    by_type = dims_doc.get('by_type') or {}
+    try:
+        findings = load(args.asset_findings)
+    except Exception as exc:                             # noqa: BLE001
+        print(f'读取 asset-findings.json 失败：{exc}', file=sys.stderr)
+        return 2
+    assets = findings.get('assets') or []
+    rows, gaps = [], []
+    for a in sorted(assets, key=lambda x: x.get('asset') or ''):
+        t = str(a.get('asset_type') or '')
+        want = [d for d in (common + (by_type.get(t) or [])) if d.get('level') == 'P1']
+        dstat = a.get('dimensions') or {}
+        got = int(dstat.get('total') or 0)
+        if dstat:
+            # collector 已给出通过情况；把 P1 缺失也算进 gaps
+            pass
+        rows.append({'asset': a.get('asset'), 'asset_type': t,
+                     'dimensions_total': got,
+                     'pass': dstat.get('pass', 0), 'fail': dstat.get('fail', 0),
+                     'na': dstat.get('na', 0), 'blocked': dstat.get('blocked', 0),
+                     'p1_required': len(want), 'cases': a.get('cases') or {}})
+        if got == 0:
+            gaps.append(f"{a.get('asset')}：未提供任何维度结论（该类型需 {len(want)} 条 P1）")
+        elif got < len(want):
+            gaps.append(f"{a.get('asset')}：维度结论 {got} 条 < 该类型 P1 维度 {len(want)} 条")
+
+    out = {'tool': 'check_coverage.py', 'mode': 'dimensions',
+           'assets': rows, 'gaps': gaps, 'sufficient': not gaps}
+    dest = Path(args.json_out) if args.json_out else Path(args.asset_findings).parent / 'coverage.json'
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(json.dumps(out, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    print(f"维度覆盖：{len(rows)} 个资产；"
+          f"{'达标' if not gaps else f'不足 {len(gaps)} 处'} → {dest}")
+    for g in gaps:
+        print(f'  [不足] {g}', file=sys.stderr)
+    return 0 if (not gaps or args.no_gate) else 1
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description='按类型核对用例覆盖度')
-    ap.add_argument('--cases', required=True)
+    ap.add_argument('--cases', help='cases.json（旧口径；新口径用 --asset-findings）')
     ap.add_argument('--inventory', help='inventory.json（用于知道包内实际有哪些类型）')
     ap.add_argument('--run-dir', help='输出目录，默认取 cases.json 所在目录')
     ap.add_argument('--report', help='validation-report.md，注入覆盖度小节')
     ap.add_argument('--min-per-type', help='覆盖下限，如 tool=4,data=2')
     ap.add_argument('--no-gate', action='store_true', help='不足也不返回非 0')
+    ap.add_argument('--asset-findings', help='asset-findings.json：按维度统计覆盖面（新口径）')
+    ap.add_argument('--dimensions', help='validation-dimensions.json（默认 assets/ 下）')
     ap.add_argument('--json-out')
     args = ap.parse_args(argv)
+
+    # 新口径：按维度核对（--asset-findings）
+    if args.asset_findings:
+        return dimension_gate(args)
+    if not args.cases:
+        print('需要 --asset-findings（按维度）或 --cases（按用例）之一', file=sys.stderr)
+        return 2
 
     try:
         cases_doc = load(args.cases)

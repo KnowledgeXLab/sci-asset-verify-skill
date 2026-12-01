@@ -115,7 +115,7 @@ python scripts/probe_package.py --package <包根> --evaluate --json-out <run>/p
    除 `task`（harbor oracle/nop）外，**不规定 validate 的形式**；子智能体按该类型的维度逐条给结论
    （P1 必查、P2 建议，级别写死，不得自创 P0）；
 3. 每个资产派**一个全新子智能体**（独立会话），只读自己那份合约：
-   配置独立环境 → 执行用例（`run_cases.py` 或资产自带 `validate/run.json`）→ 核验结果 →
+   配置独立环境 → 按维度验证（不要求固定 validate 形式）→ 核验结果 →
    **部署核验**（model 权重+推理 / environment 环境+探针 / MCP initialize+tools/list+最小调用）→
    **写 `usage.md`** → **自查误判**；
 4. **harbor 与 Sage 必须串行**；其余资产可并发（建议 ≤8）；

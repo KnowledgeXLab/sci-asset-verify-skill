@@ -2124,14 +2124,39 @@ def t20_verify_entry(tmp: Path) -> None:
            f"rc={proc_s1.returncode} exec_mode={_state.get('exec_mode')}")
 
     # 用例并发：分片 + 按 case_id 排序合并
-    proc_rc = run([str(SCRIPTS / "run_cases.py"), "--package", str(s1pkg),
-                   "--run-dir", str(_run), "--jobs", "2"], tmp) if _run else None
-    _cases = json.loads((_run / "cases.json").read_text(encoding="utf-8")) if _run and (_run / "cases.json").is_file() else {}
-    _shards = sorted(_run.glob("cases-a1.json")) if _run else []
-    record("正例：run_cases 并发跑用例并写分片 + 合并 cases.json（按 asset+case_id 排序）",
-           proc_rc is not None and proc_rc.returncode == 0 and bool(_shards)
-           and [c["case_id"] for c in _cases.get("cases", [])] == ["C01"],
-           f"rc={getattr(proc_rc, 'returncode', 'n/a')}")
+    # 维度覆盖门禁：P1 维度齐全 → 达标；缺 → 退出 1
+    _cvrun = _run / "agents" / "a1" if _run else None
+    _cvok = False
+    if _cvrun is not None:
+        _cvrun.mkdir(parents=True, exist_ok=True)
+        (_cvrun / "usage.md").write_text("# a1\n", encoding="utf-8")
+        _dims = [{"id": "d-entry", "level": "P1", "status": "pass", "evidence": "r:1"},
+                 {"id": "d-decl", "level": "P1", "status": "pass", "evidence": "r:2"},
+                 {"id": "d-run", "level": "P1", "status": "pass", "evidence": "r:3"},
+                 {"id": "d-usage", "level": "P1", "status": "pass", "evidence": "r:4"},
+                 {"id": "data-integrity", "level": "P1", "status": "pass", "evidence": "r:5"},
+                 {"id": "data-structure", "level": "P1", "status": "pass", "evidence": "r:6"},
+                 {"id": "data-spec-consistency", "level": "P1", "status": "pass", "evidence": "r:7"}]
+        (_cvrun / "findings.json").write_text(json.dumps({
+            "asset": "a1", "asset_type": "data", "status": "completed", "blocked_reason": "",
+            "dimensions": _dims, "cases": {}, "confirmed": [], "dismissed": [], "notes": []},
+            ensure_ascii=False), encoding="utf-8")
+        run([str(SCRIPTS / "collect_asset_reports.py"), "--run", str(_run)], tmp)
+        _pcv = run([str(SCRIPTS / "check_coverage.py"), "--asset-findings",
+                    str(_run / "asset-findings.json")], tmp)
+        _cvok = _pcv.returncode == 0 and "维度覆盖" in _pcv.stdout
+        # 删一条 P1 维度 → 应报不足
+        _dims_less = _dims[:-1]
+        (_cvrun / "findings.json").write_text(json.dumps({
+            "asset": "a1", "asset_type": "data", "status": "completed", "blocked_reason": "",
+            "dimensions": _dims_less, "cases": {}, "confirmed": [], "dismissed": [], "notes": []},
+            ensure_ascii=False), encoding="utf-8")
+        run([str(SCRIPTS / "collect_asset_reports.py"), "--run", str(_run)], tmp)
+        _pcv2 = run([str(SCRIPTS / "check_coverage.py"), "--asset-findings",
+                     str(_run / "asset-findings.json")], tmp)
+        _cvok = _cvok and _pcv2.returncode == 1 and "不足" in (_pcv2.stdout + _pcv2.stderr)
+    record("正例：check_coverage --asset-findings 按 P1 维度核对（齐全达标 / 缺一条报不足）",
+           _cvok, "维度覆盖门禁未按预期工作")
 
     # check_copy：三类只在副本上才成立的问题
     csrc = tmp / "t20-copy-src"; ccopy = tmp / "t20-copy-dst"

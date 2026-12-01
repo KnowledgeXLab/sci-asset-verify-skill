@@ -66,7 +66,7 @@ python3 scripts/dispatch_asset.py --run {run} --package {exec_root} --all
 （DSH 用 `subagent`，全新而非 fork；其他 harness 用等价的新会话/headless 进程）。子智能体做四件事：
 
 1. **配置独立运行环境**（只在资产目录或 `{run}/agents/<资产>/env/` 内）；
-2. **执行用例**（按 `<资产>/validate/run.json` 契约，或用 `run_cases.py --only <资产>`）；
+2. **按维度验证**（不要求固定 validate 形式：可执行入口/示例命令/自带 cases.json/只有文档→手写最小复现）；
 3. **核验结果**（actual vs expected，给差值与判定；未判定要说清缺什么）；
 4. **按维度逐条给结论**（`dimensions[]`，P1 一条不落）+ **自查误判**（见 2.3）。
 
@@ -137,9 +137,8 @@ python3 scripts/check_list.py {run}/registration/科学数字资产清单.xlsx
 ### 3.4 两道门禁（都 error 0 才算过）
 
 ```bash
-python3 scripts/check_coverage.py --cases {run}/cases.json --inventory {run}/inventory.json \
-    --run-dir {run} --report {run}/validation-report.md     # 每类型用例下限；不足必须写「覆盖不足」
-python3 scripts/check_report.py --report {run}/validation-report.md   # 分级/归属/竖线/措辞/是否真跑过
+python3 scripts/check_coverage.py --asset-findings {run}/asset-findings.json   # P1 维度是否查全
+python3 scripts/check_report.py --report {run}/validation-report.md           # 分级/归属/竖线/措辞
 ```
 
 ### 3.5 收尾
