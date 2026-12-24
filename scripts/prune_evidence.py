@@ -50,7 +50,8 @@ except Exception:                        # noqa: BLE001
 
 KEEP_SUFFIX = {'.md', '.json', '.txt', '.log', '.xlsx'}
 # 目录名命中即整目录清理：逐 case 工作目录，以及由包内脚本可重建的数据/参考工作目录
-REGENERABLE_DIRS = {'work', '_prepared', 'refwork', 'data-offline', 'data-all', 'prepared-data', 'mmwf-data'}
+REGENERABLE_DIRS = {'work', '_prepared', 'refwork', 'data-offline', 'data-all', 'prepared-data', 'mmwf-data',
+                   '.uv-cache', '.venv', '.venv-work', 'venv', 'node_modules', '__pycache__', '.dsh-home'}
 BULK_SUFFIX = {'.tif', '.tiff', '.csv', '.npz', '.npy', '.shp', '.dbf', '.shx', '.prj', '.cpg', '.gpkg',
                '.zip', '.png', '.jpg', '.jpeg', '.pdf', '.h5', '.pt', '.pkl', '.joblib', '.xls',
                '.tif.gz', '.tar', '.gz'}

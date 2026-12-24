@@ -414,6 +414,10 @@ def t5_prune(tmp: Path) -> None:
         {"case_id": "c1", "actual_output": ["tool/work/case1/big.tif",
                                             "tool/correctness_report.json"]}]}, ensure_ascii=False),
         encoding="utf-8")
+    (run_dir / "agent" / "x" / ".venv-work").mkdir(parents=True)
+    (run_dir / "agent" / "x" / ".venv-work" / "py").write_bytes(b"x" * 1024)
+    (run_dir / "agent" / "x" / ".uv-cache").mkdir(parents=True)
+    (run_dir / "agent" / "x" / ".uv-cache" / "whl").write_bytes(b"x" * 1024)
     proc = run([str(SCRIPTS / "prune_evidence.py"), "--run", str(run_dir)], tmp / "t5")
     led = json.loads((run_dir / "cases.json").read_text(encoding="utf-8"))["cases"][0]
     record("正例：actual_output 是列表时台账照常标记（不崩）",
@@ -425,6 +429,9 @@ def t5_prune(tmp: Path) -> None:
     record("正例：实跑清掉 */work/、保留报告与冻结参考值",
            not (run_dir / "tool" / "work").exists() and kept and rec.get("pruned_items", 0) >= 1,
            f"pruned={rec.get('pruned_items')} 保留={kept}")
+    record("正例：agent 安装的 .venv-work / .uv-cache 在 prune 时被清理",
+           not (run_dir / "agent" / "x" / ".venv-work").exists()
+           and not (run_dir / "agent" / "x" / ".uv-cache").exists(), "agent 依赖缓存残留")
 
 
 # --------------------------------------------------------------------------- T6 Sage 探测
