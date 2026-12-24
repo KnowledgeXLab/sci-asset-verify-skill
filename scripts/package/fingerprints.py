@@ -62,26 +62,40 @@ def _load_asset_json(d: Path) -> dict:
         return {}
 
 
-def _declared_uris(meta: dict) -> list[str]:
+DOC_ROLES = {'readme', 'documentation', 'doc', 'metadata', 'license', 'description'}
+ENTITY_ROLES = {'primary-data', 'data', 'weights', 'model', 'implementation', 'source-code',
+                'code', 'script', 'entrypoint', 'executable'}
+
+
+def _declared_artifacts(meta: dict) -> list[tuple[str, str]]:
     out = []
     for a in ((meta.get('spec') or {}).get('artifacts') or []):
         if isinstance(a, dict) and a.get('uri'):
-            out.append(str(a['uri']).lstrip('./'))
+            out.append((str(a['uri']).lstrip('./'), str(a.get('role') or '').lower()))
     return out
 
 
-def is_declaration(rel: Path, declared: list[str]) -> bool:
+def is_declaration(rel: Path, declared: list[tuple[str, str]]) -> bool:
     """该文件是说明性/声明性文件吗？
 
-    只认**明确的文档**：asset.json、README*/CHANGELOG*/LICENSE*/NOTICE*、usage.md、
-    validate/readme.md、docs/ 下的 markdown。其余的任何文件（包括 SKILL.md 与未知 .md）
-    都算实体——保守取向：宁可多跑一次，也不要把功能文件当说明性文件继承旧结论。
-    声明为产物的实体优先算实体（哪怕文件名像文档）。
+    优先级：
+      1. 声明为产物的实体：`spec.artifacts` 里 role 是实体类（primary-data / data / weights /
+         implementation / source-code / …）→ **实体**，哪怕文件名像文档；
+      2. 声明为文档类（readme / documentation / metadata / license）→ **说明性文件**；
+      3. 其余按路径名判断：asset.json、README*/CHANGELOG*/LICENSE*/NOTICE*、usage.md、
+         validate/readme.md、docs/ 下的 markdown → 说明性；
+      4. 其它任何文件（含 SKILL.md、未知 .md）→ 实体（保守：宁可多跑一次）。
     """
     posix = rel.as_posix()
-    for u in declared:
+    role = ''
+    for u, r in declared:
         if posix == u or posix.startswith(u.rstrip('/') + '/'):
-            return False
+            role = r
+            break
+    if role in ENTITY_ROLES:
+        return False
+    if role in DOC_ROLES:
+        return True
     low = rel.name.lower()
     if low == 'asset.json':
         return True
@@ -111,7 +125,7 @@ def _iter_files(asset_dir: Path):
 
 def asset_fingerprint(asset_dir: Path) -> dict:
     meta = _load_asset_json(asset_dir)
-    declared = _declared_uris(meta)
+    declared = _declared_artifacts(meta)
     entity_files, decl_files = {}, []
     for rel, f in _iter_files(asset_dir):
         try:

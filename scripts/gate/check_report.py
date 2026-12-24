@@ -229,6 +229,19 @@ def check_checklist_citation(report: Path, text: str) -> list[str]:
         ids = {c['id'] for c in spec.get('checks') or [] if c.get('id')}
     except Exception:  # noqa: BLE001
         ids = set()
+    try:                                                  # 动态 P1 来自类型维度表，同样允许引用
+        dims = Path(__file__).resolve().parents[2] / 'assets' / 'validation-dimensions.json'
+        dspec = json.loads(dims.read_text(encoding='utf-8'))
+        for d in (dspec.get('common') or []):
+            if d.get('id'):
+                ids.add(d['id'])
+        for rows in (dspec.get('by_type') or {}).values():
+            if isinstance(rows, list):
+                for d in rows:
+                    if isinstance(d, dict) and d.get('id'):
+                        ids.add(d['id'])
+    except Exception:  # noqa: BLE001
+        pass
     for p_ in ('P0', 'P1'):          # P2 就是"建议"，不限制来源
         for line in block.splitlines():
             line = line.strip()

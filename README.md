@@ -140,8 +140,9 @@ python3 scripts/package/validate_envelope.py --help  # 任一脚本能跑即说�
 
 要点：
 
-- **P0/P1 只能来自 `probe-report.json` 的 `check_id` 或子智能体按维度产出的 `confirmed[]`**，判定级别写死在
-  `assets/audit-checks.json` 里，执行者不得升降级；P2 不限制来源，清单外的观察也写进 P2
+- **P0/P1 只能来自 `probe-report.json` 的 `check_id`（`assets/audit-checks.json`）或子智能体按维度产出的
+  `confirmed[]`（`assets/validation-dimensions.json` 的维度 id）**，级别写死在表里，执行者不得升降级；
+  P2 不限制来源，清单外的观察也写进 P2
 - **P0 只认资产自带用例/门槛的结论**；核验方补建的用例即使发现问题，最高只算 P1
 - 有些情况**明确不判**（写了反而是噪音）：`governance` 取值、包根一级文件内容、`spec.asset_protocol` 字段、
   `lifecycle=draft`、资产内部实现风格、示例包里的占位编号/单位等，详见 [references/validation.md](references/validation.md)
@@ -267,7 +268,7 @@ flowchart LR
 
 ## 测试与验证环境
 
-除 `tests/selftest.py`（`211` 项断言，含正例与负例）外，还有一份**正向命中自检** `tests/probe_hits.py`：
+除 `tests/selftest.py`（`216` 项断言，含正例与负例）外，还有一份**正向命中自检** `tests/probe_hits.py`：
 为 `probe_package.py` 的每项检查各造一个**故意违规的合成包**，断言对应字段必须命中。
 
 它防的不是覆盖率，而是**"检查永远不触发"的静默失效**——这类 bug 不会让测试变红，只会让报告漏问题。
@@ -285,7 +286,7 @@ flowchart LR
 
 测试内容如下。
 
-一、脚本自测。`tests/selftest.py` 覆盖全部 26 个可执行脚本（另有 3 个内部模块），共 211 项断言，含正例与负例，全部通过。该套件不依赖真实资产包、不需要网络。断言校验至具体报错字段与提示文案，不以退出码作为唯一依据。
+一、脚本自测。`tests/selftest.py` 覆盖全部 26 个可执行脚本（另有 3 个内部模块），共 216 项断言，含正例与负例，全部通过。该套件不依赖真实资产包、不需要网络。断言校验至具体报错字段与提示文案，不以退出码作为唯一依据。
 
 ```
 python tests/selftest.py

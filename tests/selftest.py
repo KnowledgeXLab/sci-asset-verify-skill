@@ -1706,6 +1706,19 @@ def t19_harbor(tmp: Path) -> None:
            cov["P0-HARB-STRUCT"]["status"] == "pass"
            and cov["P0-HARB-RUN"]["status"] == "na" and "run_harbor.py" in cov["P0-HARB-RUN"]["na_reason"],
            f"cov={cov['P0-HARB-STRUCT']},{cov['P0-HARB-RUN']}")
+    # harbor 执行被 blocked 时，覆盖表 P0-HARB-RUN 必须记 na 并写明阻塞（不是 pass）
+    blk_run = d / "blk-run"; blk_run.mkdir(parents=True, exist_ok=True)
+    (blk_run / "harbor-run-report.json").write_text(json.dumps({
+        "tasks": [{"task": "my-task", "verdict": "blocked", "reason": "docker network pool exhausted"}],
+        "verdict": "blocked"}, ensure_ascii=False), encoding="utf-8")
+    out_blk = d / "blk.json"
+    run([str(SCRIPTS / "package" / "probe.py"), "--package", str(pkg), "--run-dir", str(blk_run),
+         "--evaluate", "--json-out", str(out_blk)], d)
+    cov_blk = {c["check_id"]: c for c in json.loads(out_blk.read_text(encoding="utf-8"))["verdict"]["coverage"]}
+    record("负例：harbor 执行被 blocked → 覆盖表 P0-HARB-RUN 记 na 且写明阻塞（不是 pass）",
+           cov_blk["P0-HARB-RUN"]["status"] == "na" and "阻塞" in cov_blk["P0-HARB-RUN"]["na_reason"],
+           f"cov={cov_blk['P0-HARB-RUN']}")
+
     prof = probe_harbor(pkg, [t])
     record("正例：形态识别为 task，schema_version/task_name 解析正确",
            prof["assets"]["my-task"]["form"] == "task"
@@ -2573,6 +2586,65 @@ def t20_verify_entry(tmp: Path) -> None:
            _pc_ok.returncode == 0 and _pc_bad.returncode == 1
            and "不得自行判 P0" in ((_pc_bad.stderr or "") + (_pc_bad.stdout or "")),
            f"ok={_pc_ok.returncode} bad={_pc_bad.returncode}")
+
+    # ---- fingerprint 分类：声明为 readme role 的按文档算，primary-data 的 .md 按实体算
+    _fp2 = tmp / "t20-fp-role"
+    (_fp2 / "a1" / "payload").mkdir(parents=True)
+    (_fp2 / "a1" / "asset.json").write_text(json.dumps({
+        "schema_version": "1.0.0", "asset_id": "sciasset://2026ZD123456/earth/data/a1",
+        "asset_type": "data", "name": "a1", "description": "d", "asset_version": "1.0.0",
+        "lifecycle": "validated", "domains": [{"id": "domain:earth-science"}],
+        "task_classes": [{"id": "operation:analysis"}],
+        "provenance": {"created_time": "2026-01-01T00:00:00+08:00",
+                       "provider": [{"name": "示例单位", "role": "provider"}], "source": {"kind": "original"}},
+        "governance": {"license": "CC-BY-4.0", "access": "public", "risk_level": "low",
+                       "privacy": "none", "usage_constraints": []},
+        "spec": {"metadata": {"format": ["csv"]},
+                 "artifacts": [{"uri": "readme.md", "media_type": "text/markdown", "role": "readme"},
+                               {"uri": "payload/note.md", "media_type": "text/markdown", "role": "primary-data"}],
+                 "domain_attributes": {}, "asset_protocol": {}}}, ensure_ascii=False), encoding="utf-8")
+    (_fp2 / "a1" / "readme.md").write_text("# a1\n", encoding="utf-8")
+    (_fp2 / "a1" / "payload" / "note.md").write_text("data-ish\n", encoding="utf-8")
+    _fp_json = json.loads(run([str(SCRIPTS / "package" / "fingerprints.py"), "--package", str(_fp2)], tmp).stdout or "{}")
+    _fa = (_fp_json.get("assets") or {}).get("a1") or {}
+    record("正例：fingerprints 按 artifact role 分类（readme→说明性，primary-data 的 .md→实体）",
+           "readme.md" in (_fa.get("declaration_files") or [])
+           and "payload/note.md" in (_fa.get("entity_files") or {}),
+           f"decl={_fa.get('declaration_files')} ent={list((_fa.get('entity_files') or {}))}")
+
+    # ---- check_report：P1 行引用维度 id（bench-rubric 等动态 P1）不再告警
+    _crd = tmp / "t20-crdim" / "run-d"; _crd.mkdir(parents=True)
+    (_crd / "probe-report.json").write_text('{"checks": {}, "verdict": {"findings": []}}', encoding="utf-8")
+    (_crd / "validation-report.md").write_text(
+        "---\nskill: sci-asset-verify-skill\nskill_version: 1.4-beta.1-dev\n"
+        "generated_at: 2026-01-01T00:00:00+08:00\n---\n\n# 报告\n\n## 4. 问题清单\n\n"
+        "### P0 阻断\n\n无\n\n### P1 重要\n\n| 编号 | 归属 | 问题 |\n|---|---|---|\n"
+        "| P1-1 | a1 | bench-rubric：评分口径缺 direction |\n\n### P2 建议\n\n无\n\n"
+        "## 5. 证据保留口径\n\nx\n", encoding="utf-8")
+    _pcrd = run([str(SCRIPTS / "gate" / "check_report.py"), "--report", str(_crd / "validation-report.md")], tmp)
+    _bcrd = (_pcrd.stdout or "") + (_pcrd.stderr or "")
+    record("正例：check_report 接受维度 id 作为 P1 判定来源（动态 P1 不再被要求降到 P2）",
+           _pcrd.returncode == 0 and "未引用检查项" not in _bcrd, f"rc={_pcrd.returncode}")
+
+    # ---- 合同模板必须包含主进程 Sage 需求判定步骤
+    _tpl2 = (SKILL / "prompts" / "verify-task.md.tmpl").read_text(encoding="utf-8")
+    record("正例：执行合同含主进程 Sage 需求判定步骤（sage_probe.py detect）",
+           "2.1c Sage 需求判定" in _tpl2 and "sage_probe.py detect" in _tpl2, "模板缺 Sage detect 步骤")
+
+    # ---- collect：inventory 里有资产但缺 findings.json → 报不合规（漏派子智能体不能被静默忽略）
+    _cm = tmp / "t20-collect-missing" / "run-m"; (_cm / "agents" / "a1").mkdir(parents=True)
+    (_cm / "inventory.json").write_text(json.dumps({"assets": [{"dir": "a1"}, {"dir": "a2"}]},
+                                                   ensure_ascii=False), encoding="utf-8")
+    (_cm / "agents" / "a1" / "usage.md").write_text("# a1\n", encoding="utf-8")
+    (_cm / "agents" / "a1" / "findings.json").write_text(json.dumps({
+        "asset": "a1", "asset_type": "data", "status": "completed", "blocked_reason": "",
+        "dimensions": _dims, "cases": {}, "confirmed": [], "dismissed": [], "notes": []},
+        ensure_ascii=False), encoding="utf-8")
+    _cm_p = run([str(SCRIPTS / "collect_asset_reports.py"), "--run", str(_cm)], tmp)
+    _cm_out = (_cm_p.stdout or "") + (_cm_p.stderr or "")
+    record("负例：inventory 里有资产但缺 findings.json → collect 报不合规",
+           _cm_p.returncode == 1 and "缺少 findings.json" in _cm_out and "a2" in _cm_out,
+           f"rc={_cm_p.returncode}")
 
     # 报告引用跨会话记忆必须告警
     run_h = tmp / "t20" / "hist"

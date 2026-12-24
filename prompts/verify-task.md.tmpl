@@ -75,6 +75,17 @@ finding 上带 `inherited_from`）与 `rerun_assets`（实体变了/新增/旧�
 - 报告必须写明「本次为增量复核：N 个资产动态结论继承自 `run-xxx`（实体指纹未变）」，并把它们列入范围表；
   不做「与上批相比」的结论对比。
 
+### 2.1c Sage 需求判定（主进程，先做）
+
+```bash
+python3 scripts/sage_probe.py detect {exec_root} --json-out {run}/sage-need.json
+python3 scripts/sage_probe.py config --probe --json-out {run}/sage-config.json
+```
+
+- `needed=false` → Sage 记「不适用」；
+- `needed=true` → 按 `SKILL.md` 第 6 步用 Sage 后端跑同一 harness（串行），结果写 `{run}/sage-a1.5-report.json`；
+  校验过程中失败只记 **P2 建议**（`P2-SAGE-FLAKY`），不阻断；`task@harbor` 不触发 Sage。
+
 ### 2.2 派子智能体（可并发，建议 ≤8）
 
 对每个资产启动一个**全新子智能体**，把 `{run}/agents/<资产>/contract.md` 作为它的唯一指令来源

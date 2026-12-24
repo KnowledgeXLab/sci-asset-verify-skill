@@ -126,8 +126,10 @@ def collect(run: Path) -> dict:
     reuse = load(run / 'reuse.json')
     if not isinstance(reuse, dict):
         reuse = None
+    seen = set()
     for f in sorted((run / 'agents').glob('*/findings.json')):
         asset = f.parent.name
+        seen.add(asset)
         doc = load(f)
         if not isinstance(doc, dict):
             errors.append({'asset': asset, 'errors': ['findings.json 不可解析']})
@@ -164,6 +166,14 @@ def collect(run: Path) -> dict:
             dismissed.append({'asset': asset, **x})
         if doc.get('status') == 'blocked':
             blocked.append({'asset': asset, 'reason': doc.get('blocked_reason')})
+    # 覆盖率自查：包内每个资产都必须有 findings.json（漏派/未产出不能被静默忽略）
+    missing_assets: list[str] = []
+    inv = load(run / 'inventory.json')
+    if isinstance(inv, dict):
+        want = [str(a.get('dir') or a.get('name') or '') for a in (inv.get('assets') or [])]
+        missing_assets = sorted(x for x in want if x and x not in seen)
+        for x in missing_assets:
+            errors.append({'asset': x, 'errors': ['缺少 findings.json（未派子智能体或未完成）']})
     if usage_parts:
         (run / 'usage.md').write_text('\n\n'.join(usage_parts) + '\n', encoding='utf-8')
     totals = {lv: sum(1 for c in confirmed if c.get('level') == lv) for lv in LEVELS}
@@ -171,6 +181,7 @@ def collect(run: Path) -> dict:
     return {'tool': 'collect_asset_reports.py', 'run': str(run),
             'assets': per_asset, 'confirmed': confirmed, 'dismissed': dismissed,
             'blocked': blocked, 'errors': errors, 'totals': totals,
+            'missing_assets': missing_assets,
             'inherited': inherited,
             'incremental': ({'source_run': reuse.get('source_run'),
                              'inherit_assets': reuse.get('inherit_assets') or [],

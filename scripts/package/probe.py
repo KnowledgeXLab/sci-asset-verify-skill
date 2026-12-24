@@ -802,6 +802,9 @@ def evaluate(checks: dict, intent: str = 'delivery') -> dict:
     # 机检只标记"是否已采集"，不产出判定。
     if not harbor_present:
         harb_run = (False, '包内没有 harbor 任务/数据集资产')
+    elif harbor_run.get('executed') and harbor_run.get('blocked') and not harbor_run.get('failed'):
+        _blk = '；'.join(f"{b.get('task')}: {b.get('why')}" for b in harbor_run['blocked'])[:300]
+        harb_run = (False, 'harbor 任务执行被阻塞（不算 na 也不算 fail）：' + _blk)
     elif harbor_run.get('executed'):
         harb_run = (True, '结论见 agents/<资产>/findings.json（由子智能体执行 run_harbor.py 产出）')
     else:
