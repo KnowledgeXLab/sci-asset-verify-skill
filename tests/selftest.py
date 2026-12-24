@@ -2071,7 +2071,8 @@ def t20_verify_entry(tmp: Path) -> None:
     proc_cr = run([str(SCRIPTS / "gate" / "check_report.py"), "--report", str(run_dir / "validation-report.md")], tmp)
     out_cr = (proc_cr.stdout or "") + (proc_cr.stderr or "")
     record("负例：报告写通过但 Sage/harbor 判定没跑完 → check_report 告警",
-           "needs_detect" in out_cr and "harbor_run.py 尚未执行" in out_cr, f"rc={proc_cr.returncode}")
+           "needs_detect" in out_cr and "run_harbor.py" in out_cr and "尚未执行" in out_cr,
+           f"rc={proc_cr.returncode}")
 
     # 阶段一：副本 + 外部资产挂载 + 台账 + 状态机
     s1pkg = tmp / "t20-stage1"

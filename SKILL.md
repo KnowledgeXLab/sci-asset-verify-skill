@@ -127,10 +127,10 @@ python scripts/package/probe.py --package <包根> --evaluate --json-out <run>/p
 
 ### 阶段三：汇总复核
 
-重跑判定（`probe_package --run-dir --evaluate`，把 `P2-SAGE-FLAKY`/`P0-HARB-RUN`/`P1-HARB-LINT`
-从 na 变成真结论）→ 汇总复核（冲突以机检为准；blocked 不算通过）→ 写报告 + 登记填表
-→ `check_coverage` + `check_report` 两道门禁（都 error 0）
-→ 登记填表（`asset_ids` / `external_refs` / `build_list` / `check_list`）→ 报告门禁
+重跑判定（`probe --run-dir --evaluate`，纳入运行期事实；harbor 的 `P0-HARB-RUN`/`P1-HARB-LINT` 由子智能体
+执行 `asset_types/task/run_harbor.py` 后写入 `agents/<资产>/findings.json`，不在 probe 里判定）
+→ 汇总复核（冲突以机检为准；blocked 不算通过）→ 写报告 + 登记填表（`asset_ids` / `external_refs` /
+`build_list` / `check_list`）→ `check_coverage` + `check_report` 两道门禁（都 error 0）
 → `prune_evidence` → `stamp_report` → `work_copy clean --verify`（复核原包未被改动）。
 
 ## 1. 确定范围、阅读并建立使用说明
@@ -365,16 +365,16 @@ python scripts/stamp_report.py --run <资产根目录>/asset-runs/<run_id>
 
 ## 5. 真值比较、报告和回填
 
-写报告前**必须先跑一次带 run 目录的判定**，把固定清单的结论（尤其 `P2-SAGE-FLAKY`）落到 `probe-report.json`：
+写报告前**必须先跑一次带 run 目录的判定**，把固定清单的结论（含运行期事实）落到 `probe-report.json`：
 
 ```
 python scripts/package/probe.py --package <包根> --run-dir <本次 run 目录> --evaluate \
     --json-out probe-report.json
 ```
 
-`--run-dir` 不能省：它读取 `sage-need.json` / `sage-config.json` / `sage-a1.5-report.json`，
-少了就判不出 `P2-SAGE-FLAKY`（需要 Sage 却没跑通会被漏判）。报告里的每条 P0/P1 都要能在这份 JSON 里找到对应
-`check_id`，覆盖表的 `na` 理由也照抄进去。
+`--run-dir` 不能省：它读取 `sage-need.json` / `sage-config.json` / `sage-a1.5-report.json`（Sage 结论只作 P2 提示）
+以及 `harbor-run-report.json`（标记 harbor 两项是否已采集）。报告里的每条 P0/P1 都要能在这份 JSON 或
+`asset-findings.json` 里找到对应 `check_id`，覆盖表的 `na` 理由也照抄进去。
 
 按固定协议写中文 `validation-report.md`（格式见 [references/validation.md](references/validation.md)）。写报告前先跑维度覆盖门禁：
 `python scripts/gate/check_coverage.py --asset-findings <run>/asset-findings.json`，它核对每个资产的 P1 维度是否都给全，缺则报「覆盖不足」并以非 0 退出。
@@ -395,7 +395,7 @@ python scripts/package/probe.py --package <包根> --run-dir <本次 run 目录>
 | 资产 `lifecycle` 为 `draft`（或任何 lifecycle 取值） | `draft` 就是正常的交付状态，规范未要求交付前必须 validated；不判 P0/P1，也不要写进 P2 |
 | 清单「敏感级别」词表与 `governance.access` 档次不完全对应（如 access=public 无对应档，按最低档填「内部」） | 属**清单词表缺口**，由清单维护方扩展档位；填最低档是对的，不判缺陷 |
 
-## 6. Sage A1.5 附加测试（不计入判定）
+## 6. Sage A1.5 附加测试（附加项；校验中失败只记 P2）
 
 涉及大模型的资产必须在 **Sage A1.5** 上再跑一遍。`sage_probe.py detect` 判定是否需要：**包内有 skill 资产即判为适用**（skill 是给 agent 用的，验收本身就要在 agent 上用模型完成真实任务，Sage 作为兼容性后端一并跑）；其他类型则看包内是否出现 `LLM_*`/`OPENAI_*`/`chat/completions`/model-backed 等证据（人工可 `--assume-llm` 强制）。它回答的是"换到核验方的大模型后端还兼不兼容"，**不是资产合格与否的判据**：结果写进报告独立小节与 `sage-a1.5-report.json`，不进入通过率分母、不进覆盖度门禁，也不改变第 5 步的结论。
 
@@ -414,21 +414,23 @@ python scripts/sage_probe.py config --probe --json-out <run>/sage-config.json
 ```
 
 - **退出码 0**：配置可用。用资产包自带的正确性 harness 把后端换成 Sage 跑一遍（例如包内 `run_correctness.py --backend-name sage-a1.5 --llm-base-url <SAGE_BASE_URL> --llm-model Sage-A1.5 --llm-api-key-env SAGE_API_KEY`），输出放 `<run>/validation-run/correctness-sage/`，再把结果写进 `sage-a1.5-report.json` 与报告小节。
-- **退出码 3（配置缺失）/ 退出码 4（配置存在但连通性失败）**：脚本会打印"需要用户提供"的清单。此时**立刻按下面三步走**，不要静默跳过，也不要把别的模型结果代填为 Sage：
+- **退出码 3（配置缺失）/ 退出码 4（配置存在但连通性失败）**：脚本会打印"需要用户提供"的清单。
+  **正常流程下预审已拦住这种情况**（`PREFLIGHT-SAGE`，不建批次）；若运行到这一步才发现，**立刻按下面三步走**，
+  不要静默跳过，也不要把别的模型结果代填为 Sage：
   1. **向用户索取配置**：只要 `SAGE_BASE_URL`（API URL）与 `SAGE_API_KEY`；模型名固定 `Sage-A1.5`，不需要用户提供。
      索取时明确告诉用户：**API URL 与 API KEY 可在端砚平台（书生·Intern-Discovery，`discovery-api.intern-ai.org.cn`）获取**；
      并请用户在**运行环境里设置环境变量**（或告知已配置在哪个 profile），**不要把明文密钥贴到对话里**。
   2. 用户给出后 `export` 再重跑 `sage_probe.py config --probe`；仍失败就再确认一次（地址/模型名/密钥是否同一环境）。
-  3. **用户仍给不出可用配置 → 判 P0（`P2-SAGE-FLAKY`）**：`probe_package.py --run-dir <run>` 会据 `sage-need.json` +
-     `sage-config.json`（+ Sage 报告）自动判 `P2-SAGE-FLAKY`，报告须写明"需先完成 Sage 配置（API URL / API KEY 取自端砚平台）
-     才能交付"，**不得以「未测」「跳过」结案**。
+  3. **用户仍给不出可用配置**：不再阻断交付——`probe.py --run-dir <run>` 只记一条 **P2 建议**
+     （`P2-SAGE-FLAKY`），报告须写明"需先完成 Sage 配置（API URL / API KEY 取自端砚平台）才能完成附加测试"，
+     **不得以「未测」「跳过」结案**。
 - **退出码 4**：配置齐全但探测失败（地址/模型名/密钥无效），同样反馈用户。
 - 包内没有可切换后端的 harness 时记 `not_supported_by_package`，说明原命令，不自行实现一刀切对接。
 
 密钥只走环境变量，不写进任何文件、不写进交付包；报告与 JSON 里只记地址、模型名与"是否配置"，不记密钥值。
 
 完成条件：`sage-need.json` 存在；`needed=false`，或 `needed=true` 且 **Sage 真的跑通**（`sage-a1.5-report.json` 状态 `completed`）；
-若因配置原因没跑通，必须已向用户索取并失败 → 判 `P2-SAGE-FLAKY`（阻断交付），而不是记成 `blocked_missing_config` 就算完。
-报告含「Sage A1.5 兼容性测试」小节，并声明该项本身不计入通过率。
+若因配置或调用失败没跑通，必须已向用户索取 → 记 **P2 建议**（`P2-SAGE-FLAKY`），而不是记成 `blocked_missing_config` 就算完。
+报告含「Sage A1.5 兼容性测试」小节，并声明该项本身不计入通过率与交付判定。
 
 报告与覆盖表写完后跑 `scripts/prune_evidence.py`（见第 4 步），把「证据保留口径」注入报告；没有这一步就说明中间产出还留在 run 目录里，交付前必须补上。要重新打包交付资产包时，先 prune 再压缩，`evidence-prune.json` 与 `validation-report.md` 一起进包。

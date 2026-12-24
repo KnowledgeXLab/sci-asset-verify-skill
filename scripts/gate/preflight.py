@@ -119,7 +119,7 @@ def check_env(pkg: Path | None = None) -> dict:
                      "但当前环境未配置 Sage —— 核验已暂停，请提供配置后重跑：" + ask)
             elif not ok:
                 _add(warnings, "warn", "PREFLIGHT-SAGE",
-                     "Sage-A1.5 未配置；本包检测为**不需要** Sage（若判断有误，动态阶段会按 P0-SAGE 处理）")
+                     "Sage-A1.5 未配置；本包检测为**不需要** Sage（若判断有误，动态阶段会记 P2 建议，不阻断交付）")
         except Exception as exc:                               # noqa: BLE001
             sage = {"configured": False, "error": str(exc)}
             _add(warnings, "warn", "PREFLIGHT-SAGE", f"Sage 配置探测失败：{exc}")
