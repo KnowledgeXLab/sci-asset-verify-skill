@@ -2083,8 +2083,8 @@ def t20_verify_entry(tmp: Path) -> None:
         "## 问题清单\n\nP0、P1、P2 均为无。\n", encoding="utf-8")
     proc_cr = run([str(SCRIPTS / "gate" / "check_report.py"), "--report", str(run_dir / "validation-report.md")], tmp)
     out_cr = (proc_cr.stdout or "") + (proc_cr.stderr or "")
-    record("负例：报告写通过但 Sage/harbor 判定没跑完 → check_report 告警",
-           "needs_detect" in out_cr and "run_harbor.py" in out_cr and "尚未执行" in out_cr,
+    record("负例：报告写通过但 Sage 判定没跑完 → check_report 告警；无 harbor 资产时不误报 harbor 未执行",
+           "needs_detect" in out_cr and "run_harbor.py" not in out_cr,
            f"rc={proc_cr.returncode}")
 
     # 阶段一：副本 + 外部资产挂载 + 台账 + 状态机

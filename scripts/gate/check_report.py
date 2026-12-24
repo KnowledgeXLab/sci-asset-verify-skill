@@ -88,8 +88,13 @@ def check_harbor_run_dir(report: Path) -> list[str]:
     if not probe_f.is_file():
         return []
     try:
-        prof = (json.loads(probe_f.read_text(encoding='utf-8')).get('checks') or {}).get('harbor_run_profile') or {}
+        _checks = json.loads(probe_f.read_text(encoding='utf-8')).get('checks') or {}
+        prof = _checks.get('harbor_run_profile') or {}
+        _h = _checks.get('harbor_profile') or {}
+        _present = bool(_h.get('assets') or _h.get('unregistered_task_dirs'))
     except Exception:  # noqa: BLE001
+        return []
+    if not _present:
         return []
     if prof and prof.get('executed') is False and prof.get('report_present') is False:
         return ['probe-report.json 显示子智能体尚未执行 run_harbor.py（report_present=false）——'
