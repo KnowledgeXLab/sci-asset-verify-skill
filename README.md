@@ -85,6 +85,7 @@ python3 scripts/package/validate_envelope.py --help  # 任一脚本能跑即说�
 - 材料尚未齐备，仅需确认缺口：「只做盘点和填表，先别跑用例」
 - 服务已部署，仅需补跑用例：「跳过部署，直接用 http://xxx 那个服务」
 - 上次执行中断：「接着 `asset-runs/run-20261114-105545` 那次继续」
+- 只改了 `asset.json` 或说明性文件（实体没变）：「用增量复核，复用上次 run 的用例结果，只做静态重查 + 更新清单和报告」
 
 资产涉及大模型调用且需进行 Sage A1.5 兼容性验证时，应提供 `SAGE_BASE_URL`、`SAGE_API_KEY`。未提供时，agent 将暂停并向用户索取，不会跳过该环节。
 
@@ -249,7 +250,9 @@ flowchart LR
 | 7.4 | 裁剪与打戳 | `prune_evidence` 瘦身；`stamp_report` 写 front matter 与证据版本戳 |
 | 7.5 | 清副本并复核 | `clean --verify` 删副本并用 `manifest-before.json` 确认**原包未被改动**；差异必须写进报告 |
 
-**P0 之后的处理**：只改文档 → 重跑静态预审即可；改了代码/数据/用例 → 动态结论失效，必须整体重跑。
+**P0 之后的处理**：只改 `asset.json`/说明性文件 → `entry.py --init --reuse-from <旧批次>` 增量复核
+（实体指纹未变的资产继承旧动态结论，静态全部重查，清单与报告重出）；改了代码/数据/用例 → 该资产动态结论失效，
+`reuse.json` 会把它放进 `rerun_assets`，必须重跑。
 `P0 = 0` 且 `P1 > 0` 记「**附条件交付**」（按 P1 清单整改后重交）；P2 只是建议。
 
 ## Harness 支持
@@ -264,7 +267,7 @@ flowchart LR
 
 ## 测试与验证环境
 
-除 `tests/selftest.py`（`203` 项断言，含正例与负例）外，还有一份**正向命中自检** `tests/probe_hits.py`：
+除 `tests/selftest.py`（`211` 项断言，含正例与负例）外，还有一份**正向命中自检** `tests/probe_hits.py`：
 为 `probe_package.py` 的每项检查各造一个**故意违规的合成包**，断言对应字段必须命中。
 
 它防的不是覆盖率，而是**"检查永远不触发"的静默失效**——这类 bug 不会让测试变红，只会让报告漏问题。
@@ -282,7 +285,7 @@ flowchart LR
 
 测试内容如下。
 
-一、脚本自测。`tests/selftest.py` 覆盖全部 25 个可执行脚本（另有 4 个内部模块），共 207 项断言，含正例与负例，全部通过。该套件不依赖真实资产包、不需要网络。断言校验至具体报错字段与提示文案，不以退出码作为唯一依据。
+一、脚本自测。`tests/selftest.py` 覆盖全部 26 个可执行脚本（另有 3 个内部模块），共 211 项断言，含正例与负例，全部通过。该套件不依赖真实资产包、不需要网络。断言校验至具体报错字段与提示文案，不以退出码作为唯一依据。
 
 ```
 python tests/selftest.py
@@ -301,7 +304,7 @@ scripts/
 ├── entry.py                统一入口：版本检查 → 预审 → 建批次/副本 → 拉起 agent
 ├── gate/                   门禁：preflight / check_copy / check_coverage / check_report / check_selfcontained
 ├── package/                资产包操作：probe（机检）/ validate_envelope / inventory / work_copy /
-│                           mount_external / external_refs / new_run
+│                           mount_external / external_refs / new_run / fingerprints（实体指纹）
 ├── harnesses/              harness 适配器（一个 harness 一个文件）
 └── *.py                    其余：dispatch_asset / collect_asset_reports / harbor_run / sage_probe /
                             run_skill_agent / build_list / check_list / asset_ids / stamp_report /

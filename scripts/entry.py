@@ -28,6 +28,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 from datetime import datetime
@@ -68,10 +69,16 @@ def next_run_dir(package: Path, at: str | None = None) -> Path:
         when = when.fromtimestamp(when.timestamp() + 1)
 
 
-def render(package: Path, run: Path, intent: str, copy: str = "", mode: str = "copy") -> str:
+def render(package: Path, run: Path, intent: str, copy: str = "", mode: str = "copy",
+           reuse: dict | None = None) -> str:
     tpl = TEMPLATE.read_text(encoding="utf-8")
     meta = skill_meta()
+    reuse_mode = "全量复核"
+    if reuse:
+        reuse_mode = (f"增量复核：继承自 {reuse.get('source_run')}（{len(reuse.get('inherit_assets') or [])} 个资产，实体未变）；"
+                      f"需重跑 {len(reuse.get('rerun_assets') or [])} 个资产")
     values = {
+        "reuse_mode": reuse_mode,
         "package": str(package),
         "run": str(run),
         "run_name": run.name,
@@ -179,10 +186,123 @@ def stage1_prepare(package: Path, run: Path, do_copy: bool = True) -> dict:
         info["notes"].append(f"盘点台账生成失败（rc={rc}）：{out.strip()[-200:]}")
     else:
         info["notes"].append(out.strip().splitlines()[-1] if out.strip() else "盘点台账已生成")
+
+    # 逐资产内容指纹（原包）：实体 vs 说明性/声明性文件，供跨批次增量复核（--reuse-from）比对
+    rc, out = _run_script("package/fingerprints.py", ["--package", str(package),
+                                                   "--json-out", str(run / "fingerprints.json")])
+    info["fingerprints_rc"] = rc
+    if rc != 0:
+        info["notes"].append(f"内容指纹生成失败（rc={rc}）：{out.strip()[-200:]}")
     return info
 
 
-def write_state(run: Path, package: Path, intent: str, stage1: dict | None) -> dict:
+def resolve_reuse_run(package: Path, ref: str) -> Path | None:
+    """把 --reuse-from 解析成旧批次目录（支持 run 名、相对包路径、绝对路径）。"""
+    p = Path(ref).expanduser()
+    if not p.is_absolute():
+        cand = package / RUNS_DIR / ref
+        p = cand if cand.is_dir() else (package / ref)
+    return p.resolve() if p.is_dir() else None
+
+
+def apply_reuse(package: Path, run: Path, old_run: Path) -> tuple[dict, str]:
+    """按实体指纹把旧批次里「实体未变」的资产动态结论继承到新批次。
+
+    * identical / declaration_only 且旧批次有可用 findings.json → 继承（拷 agents/<资产>/ 全部文件，
+      findings.json 打上 inherited_from / inherited_entity_hash 标记）；
+    * entity_changed / asset_type_changed / added / 旧批次缺 findings → 必须重跑；
+    * harbor 报告：仅当任务资产集合与旧批次一致且全部继承时拷贝；
+    * Sage 三件套：仅当没有需要重跑的资产时拷贝。
+    返回 (reuse 记录, 错误信息)。
+    """
+    sys.path.insert(0, str(SKILL_DIR / "scripts" / "package"))
+    try:
+        import fingerprints as fp                           # noqa: WPS433
+    except Exception as exc:                                 # noqa: BLE001
+        return {}, f"加载 fingerprints 模块失败：{exc}"
+    nf, of = run / "fingerprints.json", old_run / "fingerprints.json"
+    if not of.is_file():
+        return {}, (f"旧批次缺少 fingerprints.json（旧版 skill 生成的批次）：{of}；"
+                    "无法判定实体是否变化，请全量重跑（不带 --reuse-from）")
+    if not nf.is_file():
+        return {}, f"本批次缺少 fingerprints.json：{nf}"
+    try:
+        new_fp = json.loads(nf.read_text(encoding="utf-8"))
+        old_fp = json.loads(of.read_text(encoding="utf-8"))
+    except Exception as exc:                                 # noqa: BLE001
+        return {}, f"读取指纹失败：{exc}"
+    diff = fp.compare(old_fp, new_fp)
+    inherit, rerun, reasons, status = [], [], {}, {}
+    for name, r in (diff.get("assets") or {}).items():
+        status[name] = r["status"]
+        if r["status"] == "removed":
+            continue
+        if r.get("inherit"):
+            old_a = old_run / "agents" / name
+            old_f = old_a / "findings.json"
+            if not old_f.is_file():
+                rerun.append(name)
+                reasons[name] = "旧批次缺该资产的 findings.json"
+                continue
+            try:
+                doc = json.loads(old_f.read_text(encoding="utf-8"))
+            except Exception:                                # noqa: BLE001
+                rerun.append(name)
+                reasons[name] = "旧批次 findings.json 不可解析"
+                continue
+            if doc.get("status") == "completed" and not (old_a / "usage.md").is_file():
+                rerun.append(name)
+                reasons[name] = "旧批次 completed 但缺 usage.md"
+                continue
+            inherit.append(name)
+        else:
+            rerun.append(name)
+            reasons[name] = r.get("reason") or "实体变化"
+    copied = []
+    for name in inherit:
+        src, dst = old_run / "agents" / name, run / "agents" / name
+        dst.mkdir(parents=True, exist_ok=True)
+        for f in sorted(src.glob("*")):
+            if f.is_file():
+                shutil.copy2(f, dst / f.name)
+        fj = dst / "findings.json"
+        doc = json.loads(fj.read_text(encoding="utf-8"))
+        doc["inherited_from"] = old_run.name
+        doc["inherited_entity_hash"] = new_fp["assets"][name]["entity_hash"]
+        doc["inherited_declaration_hash"] = new_fp["assets"][name]["declaration_hash"]
+        fj.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        copied.append(name)
+    run_level = []
+    task_old = {n for n, e in (old_fp.get("assets") or {}).items() if e.get("asset_type") == "task"}
+    task_new = {n for n, e in (new_fp.get("assets") or {}).items() if e.get("asset_type") == "task"}
+    if task_new and task_new == task_old and task_new <= set(inherit):
+        if (old_run / "harbor-run-report.json").is_file():
+            shutil.copy2(old_run / "harbor-run-report.json", run / "harbor-run-report.json")
+            run_level.append("harbor-run-report.json")
+    if not rerun:
+        for f in ("sage-need.json", "sage-config.json", "sage-a1.5-report.json"):
+            if (old_run / f).is_file():
+                shutil.copy2(old_run / f, run / f)
+                run_level.append(f)
+    reuse = {
+        "tool": "entry.py", "mode": "incremental",
+        "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "source_run": old_run.name, "source_run_path": str(old_run),
+        "package": str(package),
+        "assets": {k: {**{"status": v}, **({"reason": reasons[k]} if k in reasons else {})}
+                   for k, v in status.items()},
+        "inherit_assets": sorted(inherit), "rerun_assets": sorted(rerun),
+        "inherit_entity_hashes": {n: new_fp["assets"][n]["entity_hash"] for n in inherit},
+        "copied_run_level": run_level,
+        "note": "继承的 findings.json 带 inherited_from / inherited_entity_hash；"
+                "报告须写明本次为增量复核及来源批次",
+    }
+    (run / "reuse.json").write_text(json.dumps(reuse, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return reuse, ""
+
+
+def write_state(run: Path, package: Path, intent: str, stage1: dict | None,
+                reuse: dict | None = None) -> dict:
     """state.json：分阶段状态机（pending / running / completed / failed / blocked / not_applicable）。"""
     state = {"tool": "verify_entry.py",
              "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
@@ -434,6 +554,7 @@ def main(argv=None) -> int:
                     help="不建副本，直接在原包里执行（默认建副本：原包只写 asset-runs/）")
     ap.add_argument("--skip-preflight", action="store_true",
                     help="跳过预审（仅在明确知道预审误报时使用）")
+    ap.add_argument("--reuse-from", help="增量复核：复用旧批次 run 目录/名称里实体未变的动态结论")
     ap.add_argument("--json-out")
     a = ap.parse_args(argv)
 
@@ -462,6 +583,17 @@ def main(argv=None) -> int:
         if rc:
             return rc
 
+    old_run = None
+    if a.reuse_from:
+        old_run = resolve_reuse_run(package, a.reuse_from)
+        if old_run is None:
+            print(f"旧批次不存在：{a.reuse_from}", file=sys.stderr)
+            return 1
+        if not (old_run / "fingerprints.json").is_file():
+            print(f"旧批次缺少 fingerprints.json（旧版 skill 生成）：{old_run}；"
+                  "无法判定实体是否变化，请全量重跑（不带 --reuse-from）", file=sys.stderr)
+            return 1
+
     run = next_run_dir(package, a.at)
     text = render(package, run, a.intent)
 
@@ -487,7 +619,15 @@ def main(argv=None) -> int:
     if stage1:
         for n in stage1.get("notes") or []:
             print(f"[阶段一] {n}")
-    text = render(package, run, a.intent, copy=stage1.get("copy", "") if stage1 else "")
+    reuse = None
+    if old_run is not None:
+        reuse, err = apply_reuse(package, run, old_run)
+        if err:
+            print(f"[增量复核] 失败：{err}", file=sys.stderr)
+            return 1
+        print(f"[增量复核] 来源 {reuse['source_run']}：继承 {len(reuse['inherit_assets'])} 个资产、"
+              f"需重跑 {len(reuse['rerun_assets'])} 个 → {run / 'reuse.json'}")
+    text = render(package, run, a.intent, copy=stage1.get("copy", "") if stage1 else "", reuse=reuse)
     (run / "verify-task.md").write_text(text + "\n", encoding="utf-8")
     if update_info is not None:
         (run / "skill-update.json").write_text(
@@ -501,7 +641,7 @@ def main(argv=None) -> int:
         return isolated_exec(package, run, run / "verify-task.md", a.harness,
                              a.timeout, a.dsh_home, a.dry_run)
     (run / "state.json").write_text(
-        json.dumps(write_state(run, package, a.intent, stage1), ensure_ascii=False, indent=2) + "\n",
+        json.dumps(write_state(run, package, a.intent, stage1, reuse), ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8")
     print(f"批次目录：{run}")
     print(f"执行合同：{run / 'verify-task.md'}")

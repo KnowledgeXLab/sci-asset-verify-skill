@@ -2332,13 +2332,13 @@ def t20_verify_entry(tmp: Path) -> None:
 
     (_run2 / "agents" / "a1" / "findings.json").write_text(json.dumps({
         "asset": "a1", "asset_type": "data", "status": "completed", "blocked_reason": "",
-        "confirmed": [{"level": "P2", "summary": "自创级别", "evidence": "x:1"}],
+        "confirmed": [{"level": "P9", "summary": "自创级别", "evidence": "x:1"}],
         "dismissed": [{"level": "P0", "summary": "缺理由"}], "notes": []}, ensure_ascii=False),
         encoding="utf-8")
     _p4 = run([str(SCRIPTS / "collect_asset_reports.py"), "--run", str(_run2)], tmp)
     _out4 = (_p4.stdout or "") + (_p4.stderr or "")
     record("负例：自创级别/误报缺理由 → collect_asset_reports 报不合规",
-           _p4.returncode == 1 and "必须是 P0/P1" in _out4 and "why_false_positive" in _out4,
+           _p4.returncode == 1 and "必须是 P0/P1/P2" in _out4 and "why_false_positive" in _out4,
            f"rc={_p4.returncode}")
 
     # 合同必须包含关键环节（防止以后重写时静默丢步骤）
@@ -2457,6 +2457,122 @@ def t20_verify_entry(tmp: Path) -> None:
     _ct = (_dc / "agents" / "g1" / "contract.md").read_text(encoding="utf-8")
     record("正例：派活合约内联该类型的维度表（含 data-integrity 与 P1 必查提示）",
            "data-integrity" in _ct and "P1 维度必须全部出现" in _ct, "contract 缺维度表")
+
+    # ---- 增量复核：fingerprints + entry --reuse-from
+    _ipkg = tmp / "t20-inc-pkg"
+    (_ipkg / "a1" / "payload").mkdir(parents=True)
+    (_ipkg / "a1" / "validate").mkdir(parents=True)
+    (_ipkg / "a1" / "asset.json").write_text(json.dumps({
+        "schema_version": "1.0.0", "asset_id": "sciasset://2026ZD123456/earth/data/a1",
+        "asset_type": "data", "name": "a1", "description": "d", "asset_version": "1.0.0",
+        "lifecycle": "validated", "domains": [{"id": "domain:earth-science"}],
+        "task_classes": [{"id": "operation:analysis"}],
+        "provenance": {"created_time": "2026-01-01T00:00:00+08:00",
+                       "provider": [{"name": "示例单位", "role": "provider"}], "source": {"kind": "original"}},
+        "governance": {"license": "CC-BY-4.0", "access": "public", "risk_level": "low",
+                       "privacy": "none", "usage_constraints": []},
+        "spec": {"metadata": {"format": ["csv"]},
+                 "artifacts": [{"uri": "payload/d.csv", "media_type": "text/csv"}],
+                 "domain_attributes": {}, "asset_protocol": {}}}, ensure_ascii=False), encoding="utf-8")
+    (_ipkg / "a1" / "payload" / "d.csv").write_text("x,y\n1,2\n", encoding="utf-8")
+    (_ipkg / "a1" / "README.md").write_text("# a1\n原始说明\n", encoding="utf-8")
+    (_ipkg / "a1" / "validate" / "check.py").write_text("print('ok')\n", encoding="utf-8")
+
+    _fp = json.loads(run([str(SCRIPTS / "package" / "fingerprints.py"), "--package", str(_ipkg)],
+                         tmp).stdout or "{}")
+    _a = (_fp.get("assets") or {}).get("a1") or {}
+    record("正例：fingerprints 把说明性文件与实体分开（README 算声明、validate 脚本算实体）",
+           "README.md" in (_a.get("declaration_files") or [])
+           and "validate/check.py" in (_a.get("entity_files") or {}), f"a1={_a.get('declaration_files')}")
+
+    _ir = run([str(SCRIPTS / "entry.py"), "--package", str(_ipkg), "--init",
+               "--skip-preflight", "--ignore-update"], tmp)
+    _ir1 = sorted(_ipkg.glob("asset-runs/run-*"))[-1]
+    _has_fp = (_ir1 / "fingerprints.json").is_file()
+    _dims = [
+        {"id": "d-entry", "level": "P1", "status": "pass", "evidence": "README.md:1"},
+        {"id": "d-decl", "level": "P1", "status": "pass", "evidence": "asset.json:1"},
+        {"id": "d-run", "level": "P1", "status": "pass", "evidence": "cmd"},
+        {"id": "d-usage", "level": "P1", "status": "pass", "evidence": "usage.md"},
+        {"id": "data-integrity", "level": "P1", "status": "pass", "evidence": "x"},
+        {"id": "data-structure", "level": "P1", "status": "pass", "evidence": "x"},
+        {"id": "data-spec-consistency", "level": "P1", "status": "pass", "evidence": "x"}]
+    _ad = _ir1 / "agents" / "a1"
+    _ad.mkdir(parents=True, exist_ok=True)
+    (_ad / "findings.json").write_text(json.dumps({
+        "asset": "a1", "asset_type": "data", "status": "completed", "blocked_reason": "",
+        "dimensions": _dims, "cases": {}, "confirmed": [], "dismissed": [], "notes": []},
+        ensure_ascii=False), encoding="utf-8")
+    (_ad / "usage.md").write_text("# a1\n用途\n", encoding="utf-8")
+    run([str(SCRIPTS / "collect_asset_reports.py"), "--run", str(_ir1)], tmp)
+
+    # 只改 README → 继承
+    (_ipkg / "a1" / "README.md").write_text("# a1\n修订后的说明\n", encoding="utf-8")
+    _ir2p = run([str(SCRIPTS / "entry.py"), "--package", str(_ipkg), "--init",
+                 "--skip-preflight", "--ignore-update", "--reuse-from", _ir1.name], tmp)
+    _ir2 = sorted(_ipkg.glob("asset-runs/run-*"))[-1]
+    _reuse2 = json.loads((_ir2 / "reuse.json").read_text(encoding="utf-8")) if (_ir2 / "reuse.json").is_file() else {}
+    _f2 = json.loads((_ir2 / "agents" / "a1" / "findings.json").read_text(encoding="utf-8")) \
+        if (_ir2 / "agents" / "a1" / "findings.json").is_file() else {}
+    _c2 = run([str(SCRIPTS / "collect_asset_reports.py"), "--run", str(_ir2)], tmp)
+    record("正例：只改说明性文件 → --reuse-from 继承旧 findings（带 inherited_from），collect 通过",
+           _ir2p.returncode == 0 and _has_fp
+           and _reuse2.get("inherit_assets") == ["a1"] and _reuse2.get("rerun_assets") == []
+           and _f2.get("inherited_from") == _ir1.name
+           and _f2.get("inherited_entity_hash") == _reuse2.get("inherit_entity_hashes", {}).get("a1")
+           and _c2.returncode == 0, f"rc={_ir2p.returncode} reuse={_reuse2.get('inherit_assets')}")
+
+    # 改实体文件 → 必须重跑（不继承）
+    (_ipkg / "a1" / "payload" / "d.csv").write_text("x,y\n1,999\n", encoding="utf-8")
+    _ir3p = run([str(SCRIPTS / "entry.py"), "--package", str(_ipkg), "--init",
+                 "--skip-preflight", "--ignore-update", "--reuse-from", _ir2.name], tmp)
+    _ir3 = sorted(_ipkg.glob("asset-runs/run-*"))[-1]
+    _reuse3 = json.loads((_ir3 / "reuse.json").read_text(encoding="utf-8")) if (_ir3 / "reuse.json").is_file() else {}
+    record("负例：实体文件变了 → 该资产进 rerun_assets、不继承 findings",
+           _ir3p.returncode == 0 and _reuse3.get("rerun_assets") == ["a1"]
+           and _reuse3.get("inherit_assets") == []
+           and not (_ir3 / "agents" / "a1" / "findings.json").is_file(), f"reuse={_reuse3.get('rerun_assets')}")
+
+    # 旧批次缺 fingerprints.json → 直接报错
+    _old_no_fp = _ipkg / "asset-runs" / "run-20260101-000000"
+    _old_no_fp.mkdir(parents=True, exist_ok=True)
+    _ir4 = run([str(SCRIPTS / "entry.py"), "--package", str(_ipkg), "--init",
+                "--skip-preflight", "--ignore-update", "--reuse-from", "run-20260101-000000"], tmp)
+    record("负例：旧批次没有 fingerprints.json → 报错要求全量重跑",
+           _ir4.returncode == 1 and "fingerprints.json" in (_ir4.stderr or ""),
+           f"rc={_ir4.returncode}")
+
+    # collect：标记 inherited_from 但本批次没有 reuse.json → 报错（不能口头继承）
+    _nc = tmp / "t20-inc-collect" / "run-n"; (_nc / "agents" / "a1").mkdir(parents=True)
+    (_nc / "agents" / "a1" / "usage.md").write_text("# a1\n", encoding="utf-8")
+    (_nc / "agents" / "a1" / "findings.json").write_text(json.dumps({
+        "asset": "a1", "asset_type": "data", "status": "completed", "blocked_reason": "",
+        "inherited_from": "run-x", "dimensions": _dims, "cases": {},
+        "confirmed": [], "dismissed": [], "notes": []}, ensure_ascii=False), encoding="utf-8")
+    _nc_p = run([str(SCRIPTS / "collect_asset_reports.py"), "--run", str(_nc)], tmp)
+    record("负例：findings 标了 inherited_from 但本批次没有 reuse.json → collect 报不合规",
+           _nc_p.returncode == 1 and "不能口头继承" in ((_nc_p.stderr or "") + (_nc_p.stdout or "")),
+           f"rc={_nc_p.returncode}")
+
+    # collect：confirms 里的 P0 需是清单内执行器产出（如 P0-HARB-RUN），自创 P0 仍报错
+    _pc = tmp / "t20-inc-p0" / "run-p"; (_pc / "agents" / "a1").mkdir(parents=True)
+    (_pc / "agents" / "a1" / "usage.md").write_text("# a1\n", encoding="utf-8")
+    (_pc / "agents" / "a1" / "findings.json").write_text(json.dumps({
+        "asset": "a1", "asset_type": "data", "status": "completed", "blocked_reason": "",
+        "dimensions": _dims, "cases": {},
+        "confirmed": [{"level": "P0", "check_id": "P0-HARB-RUN", "summary": "s", "evidence": "e:1"}],
+        "dismissed": [], "notes": []}, ensure_ascii=False), encoding="utf-8")
+    _pc_ok = run([str(SCRIPTS / "collect_asset_reports.py"), "--run", str(_pc)], tmp)
+    (_pc / "agents" / "a1" / "findings.json").write_text(json.dumps({
+        "asset": "a1", "asset_type": "data", "status": "completed", "blocked_reason": "",
+        "dimensions": _dims, "cases": {},
+        "confirmed": [{"level": "P0", "summary": "s", "evidence": "e:1"}],
+        "dismissed": [], "notes": []}, ensure_ascii=False), encoding="utf-8")
+    _pc_bad = run([str(SCRIPTS / "collect_asset_reports.py"), "--run", str(_pc)], tmp)
+    record("正/负例：P0 可透传清单内执行器（P0-HARB-RUN），自创 P0 仍报不合规",
+           _pc_ok.returncode == 0 and _pc_bad.returncode == 1
+           and "不得自行判 P0" in ((_pc_bad.stderr or "") + (_pc_bad.stdout or "")),
+           f"ok={_pc_ok.returncode} bad={_pc_bad.returncode}")
 
     # 报告引用跨会话记忆必须告警
     run_h = tmp / "t20" / "hist"

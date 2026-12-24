@@ -102,7 +102,8 @@ python scripts/package/probe.py --package <包根> --evaluate --json-out <run>/p
 → 建批次 + `state.json` 状态机 → **准备副本**（一个阶段、三个子动作：
 ① `work_copy.py init` 复制（含文件数/字节自检）② `external_refs.py` + `mount_external.py` 校验并挂载外部资产
 ③ `check_copy.py` 副本可信性：文件集忠实 / 软链不越出副本 / required 已挂载）
-→ 副本静态事实（供台账与报告引用，非门禁）→ 盘点台账（`build_inventory.py`）。
+→ 副本静态事实（供台账与报告引用，非门禁）→ 盘点台账（`build_inventory.py`）→ 逐资产内容指纹
+（`fingerprints.json`，供增量复核比对）。
 
 静态审查出的 P0 分两类：`P0-STRUCT`/`P0-ENVELOPE`（包不可读）**阻断**；其余（`P0-COMPLETE`/`P0-VERIFY`/`P0-SECRET`）
 **记录并进报告**，避免交付方拿不到一份写清问题的报告。
@@ -132,6 +133,23 @@ python scripts/package/probe.py --package <包根> --evaluate --json-out <run>/p
 → 汇总复核（冲突以机检为准；blocked 不算通过）→ 写报告 + 登记填表（`asset_ids` / `external_refs` /
 `build_list` / `check_list`）→ `check_coverage` + `check_report` 两道门禁（都 error 0）
 → `prune_evidence` → `stamp_report` → `work_copy clean --verify`（复核原包未被改动）。
+
+### 增量复核（只改 `asset.json` / 说明性文件时复用旧动态结论）
+
+```bash
+python scripts/entry.py --package <包根> --init --reuse-from <旧批次 run 名或路径>
+```
+
+- 建批次时对**原包**逐资产算 `fingerprints.json`：数据/权重/代码/验证脚本/用例算**实体**，
+  `asset.json`/README*/`usage.md`/`docs/` 下的 markdown 算**说明性/声明性文件**（其余未知文件保守算实体）；
+- 只读旧批次的 `fingerprints.json` 做比对：实体未变（`identical` / `declaration_only`）且旧批次有可用
+  `findings.json` → 继承（拷 `agents/<资产>/`，findings 打 `inherited_from` / `inherited_entity_hash`）；
+  实体变了 / 类型变了 / 新增 / 旧批次缺结论 → 进 `rerun_assets`，必须重跑该资产；
+- 继承时：harbor 报告仅在任务资产集合一致且全部继承时拷贝；Sage 三件套仅在没有需重跑资产时拷贝；
+- **静态预审、清单、报告、两道门禁、收尾仍全部重做**；`collect_asset_reports.py` 校验继承标记与
+  `reuse.json` 一致，报告须写明「本次为增量复核：N 个资产动态结论继承自 `run-xxx`」；
+- 旧批次没有 `fingerprints.json`（旧版 skill 生成）→ 直接报错，要求全量重跑。
+  增量模式下只对 `rerun_assets` 派子智能体，`inherit_assets` 不重跑。
 
 ## 1. 确定范围、阅读并建立使用说明
 
